@@ -11,7 +11,7 @@
       },
       "token": {
         "title": "Mit einem Zugriffstoken verbinden",
-        "description": "Fügen Sie ein persönliches Zugriffstoken Ihres Runsten-Kontos ein: in Runsten unter Einstellungen, API-Zugriff, Neues Zugriffstoken. Es kann Ihre Daten nur lesen, und Sie können es dort widerrufen.",
+        "description": "Fügen Sie ein persönliches Zugriffstoken Ihres Runsten-Kontos ein: in Runsten unter Einstellungen, API-Zugriff, Neues Zugriffstoken. Standardmäßig erlaubt das Token nur Lesen. Dort kann es widerrufen werden.",
         "data": {
           "token": "Zugriffstoken"
         },
@@ -43,6 +43,10 @@
       "reauth_oauth": {
         "title": "Erneut bei Runsten anmelden",
         "description": "Runsten erlaubt Home Assistant nicht mehr, dieses Konto zu lesen: Es wurde in Runsten unter Einstellungen, Verbundene Apps getrennt oder 30 Tage lang nicht verwendet. Melden Sie sich erneut mit demselben Konto an."
+      },
+      "reauth_charging": {
+        "title": "Abgeschlossene Ladevorgänge teilen",
+        "description": "Erneut anmelden, damit Home Assistant abgeschlossene Ladevorgänge senden darf."
       }
     },
     "error": {
@@ -64,7 +68,8 @@
       "oauth_error": "Die Antwort von Runsten auf die Anmeldung ist ungültig.",
       "oauth_failed": "Die Tokens von Runsten konnten nicht abgerufen werden.",
       "oauth_timeout": "Die Tokens von Runsten konnten nicht rechtzeitig abgerufen werden.",
-      "oauth_unauthorized": "Runsten hat die Anmeldung abgelehnt."
+      "oauth_unauthorized": "Runsten hat die Anmeldung abgelehnt.",
+      "missing_write": "Runsten hat die Übertragung von Lademesswerten nicht genehmigt."
     },
     "create_entry": {
       "default": "Mit Runsten verbunden."
@@ -75,12 +80,23 @@
       "init": {
         "title": "Runsten-Optionen",
         "data": {
-          "track_location": "Position der Fahrzeuge verfolgen"
+          "track_location": "Position der Fahrzeuge verfolgen",
+          "share_sessions": "Abgeschlossene Ladevorgänge teilen",
+          "meter": "Energiezähler dieser Ladestation",
+          "plug": "Kabel angeschlossen",
+          "place": "Runsten-Orts-ID"
         },
         "data_description": {
-          "track_location": "Ein Device-Tracker für jedes Fahrzeug, an seiner letzten bekannten Position. Ausgeschaltet werden die Tracker entfernt."
+          "track_location": "Ein Device-Tracker für jedes Fahrzeug, an seiner letzten bekannten Position. Ausgeschaltet werden die Tracker entfernt.",
+          "share_sessions": "Nach dem Abstecken Beginn, Ende und Energie an Runsten senden, ohne Haushaltsverlauf. Ausschalten beendet die Übertragung und löscht ausstehende Daten.",
+          "place": "ID aus der Adresse des gespeicherten Orts in Runsten kopieren."
         }
       }
+    },
+    "error": {
+      "destination": "ID aus der Adresse des gespeicherten Orts in Runsten kopieren.",
+      "sensors": "Beide Sensoren derselben Ladestation auswählen.",
+      "duplicate": "Dieser Zähler oder Kabelsensor wird bereits verwendet."
     }
   },
   "entity": {

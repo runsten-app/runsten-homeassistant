@@ -11,7 +11,7 @@
       },
       "token": {
         "title": "Collegamento con un token di accesso",
-        "description": "Incollare un token di accesso personale del proprio account Runsten: in Runsten, Impostazioni, Accesso all’API, Nuovo token di accesso. Può solo leggere i dati, e lì può essere revocato.",
+        "description": "Incollare un token di accesso personale del proprio account Runsten: in Runsten, Impostazioni, Accesso all’API, Nuovo token di accesso. Per impostazione predefinita il token è di sola lettura. Puoi revocarlo lì.",
         "data": {
           "token": "Token di accesso"
         },
@@ -43,6 +43,10 @@
       "reauth_oauth": {
         "title": "Accedere di nuovo a Runsten",
         "description": "Runsten non consente più a Home Assistant di leggere questo account: è stato scollegato in Runsten, in Impostazioni, App collegate, o non è stato usato per 30 giorni. Accedere di nuovo con lo stesso account."
+      },
+      "reauth_charging": {
+        "title": "Condividi ricariche terminate",
+        "description": "Accedi di nuovo per consentire a Home Assistant di inviare le ricariche terminate."
       }
     },
     "error": {
@@ -64,7 +68,8 @@
       "oauth_error": "La risposta di Runsten all’accesso non è valida.",
       "oauth_failed": "Impossibile ottenere i token di Runsten.",
       "oauth_timeout": "Impossibile ottenere in tempo i token di Runsten.",
-      "oauth_unauthorized": "Runsten ha rifiutato l’accesso."
+      "oauth_unauthorized": "Runsten ha rifiutato l’accesso.",
+      "missing_write": "Runsten non ha autorizzato l’invio delle misure di ricarica."
     },
     "create_entry": {
       "default": "Collegato a Runsten."
@@ -75,12 +80,23 @@
       "init": {
         "title": "Opzioni di Runsten",
         "data": {
-          "track_location": "Traccia la posizione dei veicoli"
+          "track_location": "Traccia la posizione dei veicoli",
+          "share_sessions": "Condividi ricariche terminate",
+          "meter": "Contatore cumulativo della colonnina",
+          "plug": "Cavo collegato",
+          "place": "ID del luogo in Runsten"
         },
         "data_description": {
-          "track_location": "Un device tracker per ogni veicolo, all’ultima posizione nota. Se disattivato, i tracker vengono rimossi."
+          "track_location": "Un device tracker per ogni veicolo, all’ultima posizione nota. Se disattivato, i tracker vengono rimossi.",
+          "share_sessions": "Dopo lo scollegamento invia inizio, fine ed energia a Runsten senza cronologia domestica. Disattiva per interrompere ed eliminare gli invii in attesa.",
+          "place": "Copia l’ID dall’indirizzo del luogo salvato in Runsten."
         }
       }
+    },
+    "error": {
+      "destination": "Copia l’ID dall’indirizzo del luogo salvato in Runsten.",
+      "sensors": "Seleziona entrambi i sensori della stessa colonnina.",
+      "duplicate": "Un’altra configurazione usa già questo contatore o sensore del cavo."
     }
   },
   "entity": {

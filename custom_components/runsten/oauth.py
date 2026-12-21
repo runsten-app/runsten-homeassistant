@@ -3,7 +3,7 @@
 The client is public (no secret): its client_id is the URL of its metadata document,
 which registers My Home Assistant's address as its only redirection, whatever the
 instance's own address. Every request names the integration's API as the resource,
-which the access tokens then read only. A renewal that timed out is retried, never
+read-only unless the user grants measurement writes. A renewal that timed out is retried, never
 taken for a refusal.
 """
 
@@ -30,8 +30,9 @@ from .const import (
 class RunstenImplementation(LocalOAuth2ImplementationWithPkce):
     """The authorization server of my.runsten.app, through My Home Assistant."""
 
-    def __init__(self, hass: HomeAssistant) -> None:
+    def __init__(self, hass: HomeAssistant, *, measurements: bool = False) -> None:
         """Sign in to my.runsten.app as the integration's public client."""
+        self.measurements = measurements
         super().__init__(
             hass, DOMAIN, OAUTH_CLIENT_ID, OAUTH_AUTHORIZE_URL, OAUTH_TOKEN_URL
         )
@@ -49,7 +50,10 @@ class RunstenImplementation(LocalOAuth2ImplementationWithPkce):
     @property
     def extra_authorize_data(self) -> dict[str, Any]:
         """Ask for a token of the integration's API, with PKCE."""
-        return {**super().extra_authorize_data, "resource": OAUTH_RESOURCE}
+        data = {**super().extra_authorize_data, "resource": OAUTH_RESOURCE}
+        if self.measurements:
+            data["scope"] = "measurements:write"
+        return data
 
     @property
     def extra_token_resolve_data(self) -> dict[str, Any]:

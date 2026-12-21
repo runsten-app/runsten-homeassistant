@@ -133,10 +133,24 @@ class RunstenClient:
         return HOSTED_PREFIX if self.hosted else CORE_PREFIX
 
     async def _get(self, path: str) -> Any:
+        return await self._request(path)
+
+    async def put_session(
+        self, instance: str, key: str, reading: dict[str, Any]
+    ) -> None:
+        """Replace one completed session at a stable, installation-local key."""
+        source = "" if self.hosted else "ha/"
+        await self._request(
+            f"{self._prefix}charging-measurements/{source}{instance}/{key}", reading
+        )
+
+    async def _request(self, path: str, reading: dict[str, Any] | None = None) -> Any:
         token = self._token if isinstance(self._token, str) else await self._token()
         try:
-            async with self._session.get(
+            async with self._session.request(
+                "GET" if reading is None else "PUT",
                 self._url + path,
+                json=reading,
                 headers={
                     "Authorization": f"Bearer {token}",
                     "Accept": "application/json",
@@ -144,13 +158,15 @@ class RunstenClient:
                 timeout=TIMEOUT,
                 allow_redirects=False,
             ) as resp:
-                if resp.status == 401:
+                if resp.status == 401 or (reading is not None and resp.status == 403):
                     raise RunstenAuthError
                 if resp.status == 404:
                     raise RunstenNotFoundError(path)
                 if resp.status == 429:
                     raise RunstenRateLimitedError(_retry_after(resp))
-                if resp.status != 200:
+                if reading is not None and resp.status == 204:
+                    return None
+                if resp.status != 200 or reading is not None:
                     raise RunstenConnectionError(f"HTTP {resp.status} on {path}")
                 try:
                     return await resp.json()

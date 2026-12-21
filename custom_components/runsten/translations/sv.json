@@ -11,7 +11,7 @@
       },
       "token": {
         "title": "Anslut med en åtkomsttoken",
-        "description": "Klistra in en personlig åtkomsttoken för ditt Runsten-konto: i Runsten, Inställningar, API-åtkomst, Ny åtkomsttoken. Den läser bara dina data, och du kan återkalla den där.",
+        "description": "Klistra in en personlig åtkomsttoken för ditt Runsten-konto: i Runsten, Inställningar, API-åtkomst, Ny åtkomsttoken. Som standard ger token bara läsbehörighet. Du kan återkalla den där.",
         "data": {
           "token": "Åtkomsttoken"
         },
@@ -43,6 +43,10 @@
       "reauth_oauth": {
         "title": "Logga in på Runsten igen",
         "description": "Runsten låter inte längre Home Assistant läsa det här kontot: det kopplades från i Runsten, under Inställningar, Anslutna appar, eller har inte använts på 30 dagar. Logga in igen med samma konto."
+      },
+      "reauth_charging": {
+        "title": "Dela avslutade laddningar",
+        "description": "Logga in igen för att låta Home Assistant skicka avslutade laddningar."
       }
     },
     "error": {
@@ -64,7 +68,8 @@
       "oauth_error": "Runstens svar på inloggningen är ogiltigt.",
       "oauth_failed": "Runstens token kunde inte hämtas.",
       "oauth_timeout": "Runstens token kunde inte hämtas i tid.",
-      "oauth_unauthorized": "Runsten nekade inloggningen."
+      "oauth_unauthorized": "Runsten nekade inloggningen.",
+      "missing_write": "Runsten gav inte tillstånd att skicka laddmätningar."
     },
     "create_entry": {
       "default": "Ansluten till Runsten."
@@ -75,12 +80,23 @@
       "init": {
         "title": "Alternativ för Runsten",
         "data": {
-          "track_location": "Spåra fordonens position"
+          "track_location": "Spåra fordonens position",
+          "share_sessions": "Dela avslutade laddningar",
+          "meter": "Laddarens ackumulerade energimätare",
+          "plug": "Kabel ansluten",
+          "place": "Plats-ID i Runsten"
         },
         "data_description": {
-          "track_location": "En enhetsspårare per fordon, på dess senast kända position. Avstängt tas spårarna bort."
+          "track_location": "En enhetsspårare per fordon, på dess senast kända position. Avstängt tas spårarna bort.",
+          "share_sessions": "Skicka start, slut och energi till Runsten efter urkoppling utan hushållets historik. Stäng av för att sluta och radera väntande laddningar.",
+          "place": "Kopiera ID från den sparade platsens adress i Runsten."
         }
       }
+    },
+    "error": {
+      "destination": "Kopiera ID från den sparade platsens adress i Runsten.",
+      "sensors": "Välj båda sensorerna från samma laddare.",
+      "duplicate": "Den här mätaren eller kabelsensorn används redan."
     }
   },
   "entity": {

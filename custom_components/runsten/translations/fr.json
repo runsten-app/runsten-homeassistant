@@ -11,7 +11,7 @@
       },
       "token": {
         "title": "Se connecter avec un jeton d'accès",
-        "description": "Collez un jeton d'accès personnel de votre compte Runsten : dans Runsten, Réglages, Accès à l'API, Nouveau jeton d'accès. Il ne fait que lire vos données, et vous pouvez le révoquer au même endroit.",
+        "description": "Collez un jeton d'accès personnel de votre compte Runsten : dans Runsten, Réglages, Accès à l'API, Nouveau jeton d'accès. Par défaut, le jeton est en lecture seule. Vous pouvez le révoquer au même endroit.",
         "data": {
           "token": "Jeton d'accès"
         },
@@ -43,6 +43,10 @@
       "reauth_oauth": {
         "title": "Se reconnecter à Runsten",
         "description": "Runsten ne laisse plus Home Assistant lire ce compte : il a été déconnecté dans Runsten, sous Réglages, Applications connectées, ou n'a pas servi depuis 30 jours. Reconnectez-vous avec le même compte."
+      },
+      "reauth_charging": {
+        "title": "Partager les recharges terminées",
+        "description": "Reconnectez-vous pour autoriser Home Assistant à transmettre les recharges terminées."
       }
     },
     "error": {
@@ -64,7 +68,8 @@
       "oauth_error": "La réponse de Runsten à la connexion n'est pas valide.",
       "oauth_failed": "Les jetons de Runsten n'ont pas pu être obtenus.",
       "oauth_timeout": "Les jetons de Runsten n'ont pas pu être obtenus à temps.",
-      "oauth_unauthorized": "Runsten a refusé la connexion."
+      "oauth_unauthorized": "Runsten a refusé la connexion.",
+      "missing_write": "Runsten n’a pas autorisé l’envoi des mesures de recharge."
     },
     "create_entry": {
       "default": "Connecté à Runsten."
@@ -75,12 +80,23 @@
       "init": {
         "title": "Options de Runsten",
         "data": {
-          "track_location": "Suivre la position des véhicules"
+          "track_location": "Suivre la position des véhicules",
+          "share_sessions": "Partager les recharges terminées",
+          "meter": "Compteur d’énergie cumulée de cette borne",
+          "plug": "Câble branché",
+          "place": "Identifiant du lieu Runsten"
         },
         "data_description": {
-          "track_location": "Un suivi d'appareil par véhicule, à sa dernière position connue. Désactivé, les suivis sont supprimés."
+          "track_location": "Un suivi d'appareil par véhicule, à sa dernière position connue. Désactivé, les suivis sont supprimés.",
+          "share_sessions": "Après débranchement, transmettre à Runsten le début, la fin et l’énergie, sans historique du foyer. Désactiver pour arrêter et supprimer les envois en attente.",
+          "place": "Copiez l’identifiant dans l’adresse du lieu enregistré dans Runsten."
         }
       }
+    },
+    "error": {
+      "destination": "Copiez l’identifiant dans l’adresse du lieu enregistré dans Runsten.",
+      "sensors": "Sélectionnez les deux capteurs de la même borne.",
+      "duplicate": "Une autre configuration utilise déjà ce compteur ou ce capteur de branchement."
     }
   },
   "entity": {

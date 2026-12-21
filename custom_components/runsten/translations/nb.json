@@ -11,7 +11,7 @@
       },
       "token": {
         "title": "Koble til med et tilgangstoken",
-        "description": "Lim inn et personlig tilgangstoken fra Runsten-kontoen din: i Runsten, Innstillinger, API-tilgang, Nytt tilgangstoken. Det kan bare lese dataene dine, og du kan tilbakekalle det der.",
+        "description": "Lim inn et personlig tilgangstoken fra Runsten-kontoen din: i Runsten, Innstillinger, API-tilgang, Nytt tilgangstoken. Som standard gir tokenet bare lesetilgang. Du kan trekke det tilbake der.",
         "data": {
           "token": "Tilgangstoken"
         },
@@ -43,6 +43,10 @@
       "reauth_oauth": {
         "title": "Logg inn på Runsten igjen",
         "description": "Runsten lar ikke lenger Home Assistant lese denne kontoen: den ble koblet fra i Runsten, under Innstillinger, Tilkoblede apper, eller har ikke vært brukt på 30 dager. Logg inn igjen med samme konto."
+      },
+      "reauth_charging": {
+        "title": "Del fullførte ladeøkter",
+        "description": "Logg inn igjen for å la Home Assistant sende fullførte ladeøkter."
       }
     },
     "error": {
@@ -64,7 +68,8 @@
       "oauth_error": "Svaret fra Runsten på innloggingen er ikke gyldig.",
       "oauth_failed": "Tokenene fra Runsten kunne ikke hentes.",
       "oauth_timeout": "Tokenene fra Runsten kunne ikke hentes i tide.",
-      "oauth_unauthorized": "Runsten avviste innloggingen."
+      "oauth_unauthorized": "Runsten avviste innloggingen.",
+      "missing_write": "Runsten ga ikke tillatelse til å sende lademålinger."
     },
     "create_entry": {
       "default": "Koblet til Runsten."
@@ -75,12 +80,23 @@
       "init": {
         "title": "Alternativer for Runsten",
         "data": {
-          "track_location": "Spor posisjonen til kjøretøyene"
+          "track_location": "Spor posisjonen til kjøretøyene",
+          "share_sessions": "Del fullførte ladeøkter",
+          "meter": "Samlet energimåler for laderen",
+          "plug": "Kabel tilkoblet",
+          "place": "Steds-ID i Runsten"
         },
         "data_description": {
-          "track_location": "En enhetssporing for hvert kjøretøy, på siste kjente posisjon. Når det er slått av, fjernes sporingene."
+          "track_location": "En enhetssporing for hvert kjøretøy, på siste kjente posisjon. Når det er slått av, fjernes sporingene.",
+          "share_sessions": "Send start, slutt og energi til Runsten etter frakobling uten husholdningens historikk. Slå av for å stoppe og slette ventende økter.",
+          "place": "Kopier ID-en fra adressen til det lagrede stedet i Runsten."
         }
       }
+    },
+    "error": {
+      "destination": "Kopier ID-en fra adressen til det lagrede stedet i Runsten.",
+      "sensors": "Velg begge sensorene fra samme lader.",
+      "duplicate": "Denne måleren eller kabelsensoren er allerede i bruk."
     }
   },
   "entity": {
