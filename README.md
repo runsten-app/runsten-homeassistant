@@ -77,6 +77,16 @@ those reports, even at the same place. For a legacy installation without a match
 ID, check the missing totals against the charger and enter them manually in Runsten.
 Turning sharing off or removing the entry clears all retained reports.
 
+**Rolling back.** An older integration overwrites retained queues on startup. Stop
+Home Assistant before installing it. Make a fresh, private copy of the entire
+configuration directory, including hidden files. Verify that every
+`.storage/runsten.charging.<entry_id>` file in the copy matches the stopped
+instance byte for byte. Keep this snapshot separate from the pre-upgrade backup.
+Do not start the older version against the only copy. To recover, stop Home Assistant,
+restore the matching integration and configuration snapshot together, then restart.
+Restoring a snapshot also restores its sharing preferences and replaces later changes.
+Check consent before reconnecting. Never restore reports discarded by opting out.
+
 Sign in again when prompted and approve measurement writes. For token connections,
 give the token `measurements:write` before enabling sharing. Replacing a personal
 token requires opting in again. Disable sharing to stop new reports and clear the local
