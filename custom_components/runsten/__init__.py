@@ -91,7 +91,13 @@ async def _async_token_source(
 
 async def async_unload_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> bool:
     """Remove the entities."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    # HA limits how long it waits for unload callbacks. Drain here so a slow
+    # save cannot recreate the queue after sharing is disabled or removed.
+    if stop := entry.runtime_data.stop_charging:
+        await stop()
+    return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> None:

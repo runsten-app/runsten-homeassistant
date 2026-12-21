@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 import logging
@@ -70,6 +71,7 @@ class RunstenCoordinator(DataUpdateCoordinator[RunstenData]):
             update_interval=UPDATE_INTERVAL,
         )
         self.client = client
+        self.stop_charging: Callable[[], Awaitable[None]] | None = None
         self._details_at: datetime | None = None
 
     async def _async_update_data(self) -> RunstenData:

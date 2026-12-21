@@ -362,24 +362,38 @@ async def test_unload_drains_session_save(hass, aioclient_mock):
         await release.wait()
         await save(data)
 
-    unloading = asyncio.Event()
+    platforms_unloaded = asyncio.Event()
+    callbacks_started = asyncio.Event()
+    unload_platforms = hass.config_entries.async_unload_platforms
 
-    async def mark_unloading():
-        unloading.set()
+    async def unload_and_signal(*args):
+        result = await unload_platforms(*args)
+        platforms_unloaded.set()
+        return result
 
-    entry.async_on_unload(mark_unloading)
-    with patch.object(store, "async_save", side_effect=blocked_save):
+    # HA gives callbacks a bounded wait. Even if that wait were zero, the
+    # integration must finish its save before HA reaches the callbacks.
+    entry.async_on_unload(callbacks_started.set)
+    with (
+        patch.object(store, "async_save", side_effect=blocked_save),
+        patch.object(
+            hass.config_entries, "async_unload_platforms", side_effect=unload_and_signal
+        ),
+    ):
         hass.states.async_set(OPTS["plug"], "off")
         async with asyncio.timeout(5):
             await saving.wait()
             unload = hass.async_create_task(
                 hass.config_entries.async_unload(entry.entry_id)
             )
-            await unloading.wait()
-            await asyncio.sleep(0)
-            assert not unload.done()
-            release.set()
-            assert await unload
+            try:
+                await platforms_unloaded.wait()
+                assert not callbacks_started.is_set()
+                assert not unload.done()
+            finally:
+                release.set()
+                assert await unload
+            assert callbacks_started.is_set()
     hass.config_entries.async_update_entry(entry, options={"share_sessions": False})
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

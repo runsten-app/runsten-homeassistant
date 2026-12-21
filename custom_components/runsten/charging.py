@@ -238,6 +238,8 @@ async def async_start(hass, entry, client):
         finally:
             sending = False
 
+    entry.runtime_data.stop_charging = stop
+    # Also stop on failed setup, when async_unload_entry is not called.
     entry.async_on_unload(stop)
     entry.async_on_unload(
         async_track_state_change_event(hass, [opts["meter"], opts["plug"]], changed)
