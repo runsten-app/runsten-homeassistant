@@ -171,6 +171,24 @@ class RunstenClient:
                 if resp.status == 401 or (reading is not None and resp.status == 403):
                     raise RunstenAuthError
                 if resp.status == 404:
+                    if reading is not None and "charging-measurements/" in path:
+                        # Both APIs use not_found for an unknown binding. A proxy
+                        # or a missing route is not a decision to revoke it.
+                        try:
+                            problem = await resp.json()
+                        except (aiohttp.ContentTypeError, ValueError):
+                            problem = None
+                        error = (
+                            problem.get("error") if isinstance(problem, dict) else None
+                        )
+                        if (
+                            not isinstance(error, dict)
+                            or error.get("code") != "not_found"
+                            or error.get("message") == "no such route"
+                        ):
+                            raise RunstenConnectionError(
+                                "Measurement endpoint unavailable"
+                            )
                     raise RunstenNotFoundError(path)
                 if resp.status == 429:
                     raise RunstenRateLimitedError(_retry_after(resp))

@@ -603,3 +603,36 @@ async def test_pairing_survives_vehicle_outage(hass, aioclient_mock):
             await entry.runtime_data.async_refresh()
             await hass.async_block_till_done()
             assert hass.states.async_entity_ids("sensor")
+
+
+@pytest.mark.parametrize("hosted", [True, False])
+@pytest.mark.parametrize(
+    "body", [None, {"error": {"code": "not_found", "message": "no such route"}}]
+)
+async def test_missing_measurement_endpoint_is_retryable(
+    hass, aioclient_mock, hosted, body
+):
+    prefix = (
+        HOSTED + "charging-measurements/"
+        if hosted
+        else URL + "/api/v1/charging-measurements/ha/"
+    )
+    aioclient_mock.put(prefix + "garage/key", status=404, json=body)
+    client = RunstenClient(
+        async_get_clientsession(hass), URL, "rst_test", hosted=hosted
+    )
+    with pytest.raises(RunstenConnectionError):
+        await client.put_session("garage", "key", {"kwh": 2})
+
+
+async def test_measurement_refusal_requires_pairing(hass, aioclient_mock):
+    from custom_components.runsten.api import RunstenNotFoundError
+
+    aioclient_mock.put(
+        HOSTED + "charging-measurements/garage/key",
+        status=404,
+        json={"error": {"code": "not_found", "message": "no such place or vehicle"}},
+    )
+    client = RunstenClient(async_get_clientsession(hass), URL, "rst_test", hosted=True)
+    with pytest.raises(RunstenNotFoundError):
+        await client.put_session("garage", "key", {"kwh": 2})
