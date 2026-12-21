@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from .api import (
     RunstenAuthError,
     RunstenError,
+    RunstenInvalidSessionError,
     RunstenNotFoundError,
     RunstenRateLimitedError,
 )
@@ -193,6 +194,40 @@ async def _track(hass, entry, client, store, needs_pairing):
         return
     ir.async_delete_issue(hass, DOMAIN, f"pairing_{entry.entry_id}")
     data = _queue(saved, opts["instance"])
+    # Keep the original payloads in the installation queue on disk. A reload
+    # retries rejected reports once, after any reports not yet tried.
+    rejected_keys = set(saved.get("rejected_keys", []))
+    # Resolve ownership from the queues after normalizing legacy UUIDs.
+    rejected = {
+        item["key"]: instance
+        for instance, reports in {
+            **data["retained"],
+            data["instance"]: data["pending"],
+        }.items()
+        for item in reports
+        if item["key"] in rejected_keys
+    }
+    deferred = []
+    data["pending"].sort(key=lambda item: item["key"] in rejected)
+
+    def update_warning():
+        issue_id = f"rejected_{entry.entry_id}"
+        if rejected:
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="rejected",
+                translation_placeholders={
+                    "installations": ", ".join(sorted(set(rejected.values())))
+                },
+            )
+        else:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+    update_warning()
     # A restart may span several connections. Never join them by guesswork.
     plug = hass.states.get(opts["plug"])
     meter = hass.states.get(opts["meter"])
@@ -203,7 +238,8 @@ async def _track(hass, entry, client, store, needs_pairing):
     async def persist():
         snapshot = {
             "instance": opts["instance"],
-            "pending": list(data.get("pending", [])),
+            "pending": [*data["pending"], *deferred],
+            "rejected_keys": sorted(rejected),
             "retained": data["retained"],
         }
         if closing:
@@ -334,6 +370,14 @@ async def _track(hass, entry, client, store, needs_pairing):
                     entry, options={**opts, "paired": False}
                 )
                 needs_pairing()
+        except RunstenInvalidSessionError:
+            async with lock:
+                if not stopped and entry.options is opts:
+                    deferred.append(data["pending"].pop(0))
+                    rejected[key] = data["instance"]
+                    await persist()
+                    if not stopped and entry.options is opts:
+                        update_warning()
         except RunstenRateLimitedError as err:
             retry_at = dt_util.utcnow() + timedelta(seconds=err.retry_after or 60)
         except RunstenError:
@@ -343,7 +387,10 @@ async def _track(hass, entry, client, store, needs_pairing):
             async with lock:
                 if not stopped and entry.options is opts:
                     data["pending"].pop(0)
+                    rejected.pop(key, None)
                     await persist()
+                    if not stopped and entry.options is opts:
+                        update_warning()
         finally:
             sending = False
 

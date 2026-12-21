@@ -233,6 +233,10 @@
       "title": "Runsten Gratis legge i veicoli ogni {minutes} minuti",
       "description": "Il Suo account Runsten è nel piano Gratis: i suoi veicoli vengono letti ogni {minutes} minuti, quindi i loro valori cambiano qui solo con questa frequenza, e un’automazione potrebbe partire in ritardo. Plus li legge in tempo reale, ogni minuto in marcia o in carica.\n\nPuò ignorare questo messaggio: l’integrazione funziona allo stesso modo."
     },
+    "rejected": {
+      "title": "Runsten ha rifiutato un resoconto di ricarica",
+      "description": "Home Assistant ha conservato il resoconto. È ancora possibile inviare le altre sessioni. Verifica il contatore e la sua unità. Per riprovare, ricarica l’integrazione con l’installazione originale.\n\nInstallazioni con resoconti rifiutati · {installations}"
+    },
     "pairing": {
       "title": "Codice di associazione · Runsten",
       "description": "Crea un codice in Impianti di ricarica nelle impostazioni di Runsten e incollalo nelle opzioni dell’integrazione."

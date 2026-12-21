@@ -233,6 +233,10 @@
       "title": "Runsten Gratis läser dina fordon var {minutes}:e minut",
       "description": "Ditt Runsten-konto har Gratis: dess fordon läses var {minutes}:e minut, så deras värden ändras här bara så ofta, och en automation kan köras sent. Plus läser dem i realtid, varje minut under körning eller laddning.\n\nDu kan ignorera meddelandet: integrationen fungerar likadant."
     },
+    "rejected": {
+      "title": "Runsten avvisade en laddningsrapport",
+      "description": "Home Assistant har sparat rapporten. Andra laddningar kan fortfarande skickas. Kontrollera mätaren och dess enhet. Ladda om integrationen med den ursprungliga installationen för att försöka igen.\n\nInstallationer med avvisade rapporter · {installations}"
+    },
     "pairing": {
       "title": "Parkopplingskod · Runsten",
       "description": "Skapa en ny kod under Laddinstallationer i Runstens inställningar och klistra in den i integrationsalternativen."

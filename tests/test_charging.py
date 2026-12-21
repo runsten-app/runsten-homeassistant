@@ -456,7 +456,7 @@ async def test_revoked_installation_pauses_pending_sessions(hass, aioclient_mock
 
     mock_hosted(aioclient_mock)
     entry = hosted_entry(**OPTS)
-    queued = {"instance": "garage", "pending": [{"key": "old"}]}
+    queued = {"instance": "garage", "pending": [{"key": "old"}, {"key": "next"}]}
     await storage(hass, entry).async_save(queued)
     with (
         patch(
@@ -725,3 +725,165 @@ async def test_charger_404_depends_only_on_code(
             await client.pair_installation("garage", "place", "secret")
         else:
             await client.put_session("garage", "key", {"kwh": 2})
+
+
+@pytest.mark.parametrize(
+    ("status", "body"), [(400, {"error": {"code": "invalid_body"}}), (422, {})]
+)
+async def test_invalid_report_does_not_block_queue(hass, aioclient_mock, status, body):
+    from homeassistant.helpers import issue_registry as ir
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    store = storage(hass, entry)
+    bad = {"key": "bad", "kwh": 501}
+    await store.async_save(
+        {"instance": "garage", "pending": [bad, {"key": "good", "kwh": 7}]}
+    )
+    prefix = HOSTED + "charging-measurements/garage/"
+    aioclient_mock.put(prefix + "bad", status=status, json=body)
+    aioclient_mock.put(prefix + "good", status=204)
+
+    def warning():
+        return ir.async_get(hass).async_get_issue(
+            "runsten", f"rejected_{entry.entry_id}"
+        )
+
+    with patch(
+        "custom_components.runsten.charging.async_track_time_interval",
+        return_value=lambda: None,
+    ) as timer:
+        await setup(hass, entry)
+        send = timer.call_args.args[1]
+        now = dt_util.utcnow()
+        await send(now)
+        await send(now + timedelta(minutes=1))
+        assert (await storage(hass, entry).async_load())["pending"] == [bad]
+        assert warning()
+        await send(now + timedelta(hours=1))
+        assert len([r for r in aioclient_mock.mock_calls if r[0] == "PUT"]) == 2
+        aioclient_mock.clear_requests()
+        mock_hosted(aioclient_mock)
+        aioclient_mock.put(prefix + "bad", status=204)
+        await hass.config_entries.async_reload(entry.entry_id)
+        assert warning()
+        await timer.call_args.args[1](now + timedelta(hours=2))
+        assert not (await storage(hass, entry).async_load())["pending"]
+        assert not warning()
+
+
+async def test_rejected_report_stays_at_origin_until_opt_out(hass, aioclient_mock):
+    from homeassistant.helpers import issue_registry as ir
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    await storage(hass, entry).async_save(
+        {"instance": "garage", "pending": [{"key": "bad"}]}
+    )
+    aioclient_mock.put(HOSTED + "charging-measurements/garage/bad", status=422)
+    with patch(
+        "custom_components.runsten.charging.async_track_time_interval",
+        return_value=lambda: None,
+    ) as timer:
+        await setup(hass, entry)
+        await timer.call_args.args[1](dt_util.utcnow())
+        hass.config_entries.async_update_entry(
+            entry, options={**OPTS, "instance": "other"}
+        )
+        await hass.config_entries.async_reload(entry.entry_id)
+        await timer.call_args.args[1](dt_util.utcnow())
+        snapshot = await storage(hass, entry).async_load()
+        assert snapshot["retained"] == {"garage": [{"key": "bad"}]}
+        assert not snapshot["pending"]
+        assert len([r for r in aioclient_mock.mock_calls if r[0] == "PUT"]) == 1
+        hass.config_entries.async_update_entry(entry, options={"share_sessions": False})
+        await hass.config_entries.async_reload(entry.entry_id)
+        assert await storage(hass, entry).async_load() is None
+        assert not ir.async_get(hass).async_get_issue(
+            "runsten", f"rejected_{entry.entry_id}"
+        )
+
+
+@pytest.mark.parametrize("status", [400, 404, 429, 503])
+async def test_non_validation_errors_keep_queue_order(hass, aioclient_mock, status):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    pending = [{"key": "first"}, {"key": "next"}]
+    await storage(hass, entry).async_save({"instance": "garage", "pending": pending})
+    aioclient_mock.put(
+        HOSTED + "charging-measurements/garage/first",
+        status=status,
+        json={},
+        headers={"Retry-After": "120"},
+    )
+    with patch(
+        "custom_components.runsten.charging.async_track_time_interval",
+        return_value=lambda: None,
+    ) as timer:
+        await setup(hass, entry)
+        now = dt_util.utcnow()
+        await timer.call_args.args[1](now)
+        await timer.call_args.args[1](now + timedelta(minutes=1))
+        assert len([r for r in aioclient_mock.mock_calls if r[0] == "PUT"]) == 1
+        snapshot = await storage(hass, entry).async_load()
+        assert snapshot["pending"] == pending and not snapshot["rejected_keys"]
+
+
+@pytest.mark.parametrize("status", [401, 403])
+async def test_auth_failure_does_not_skip_first_report(hass, aioclient_mock, status):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    pending = [{"key": "first"}, {"key": "next"}]
+    await storage(hass, entry).async_save({"instance": "garage", "pending": pending})
+    aioclient_mock.put(HOSTED + "charging-measurements/garage/first", status=status)
+    with (
+        patch(
+            "custom_components.runsten.charging.async_track_time_interval",
+            return_value=lambda: None,
+        ) as timer,
+        patch.object(type(entry), "async_start_reauth") as reauth,
+    ):
+        await setup(hass, entry)
+        await timer.call_args.args[1](dt_util.utcnow())
+        reauth.assert_called_once()
+        snapshot = await storage(hass, entry).async_load()
+        assert snapshot["pending"] == pending and not snapshot["rejected_keys"]
+
+
+async def test_warning_tracks_each_rejected_installation(hass, aioclient_mock):
+    from homeassistant.helpers import issue_registry as ir
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    await storage(hass, entry).async_save(
+        {
+            "instance": "garage",
+            "pending": [{"key": "second"}],
+            "retained": {"driveway": [{"key": "first"}], "shed": [{"key": "untried"}]},
+            "rejected_keys": ["first"],
+        }
+    )
+
+    def affected():
+        issue = ir.async_get(hass).async_get_issue(
+            "runsten", f"rejected_{entry.entry_id}"
+        )
+        return issue.translation_placeholders["installations"]
+
+    with patch(
+        "custom_components.runsten.charging.async_track_time_interval",
+        return_value=lambda: None,
+    ) as timer:
+        await setup(hass, entry)
+        assert affected() == "driveway"
+        url = HOSTED + "charging-measurements/garage/second"
+        aioclient_mock.put(url, status=422)
+        await timer.call_args.args[1](dt_util.utcnow())
+        assert affected() == "driveway, garage"
+        aioclient_mock.clear_requests()
+        mock_hosted(aioclient_mock)
+        aioclient_mock.put(url, status=204)
+        await hass.config_entries.async_reload(entry.entry_id)
+        assert affected() == "driveway, garage"
+        await timer.call_args.args[1](dt_util.utcnow())
+        assert affected() == "driveway"

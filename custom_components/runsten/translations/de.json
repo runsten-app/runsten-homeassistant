@@ -233,6 +233,10 @@
       "title": "Runsten Free liest Ihre Fahrzeuge alle {minutes} Minuten",
       "description": "Ihr Runsten-Konto nutzt Free: Seine Fahrzeuge werden alle {minutes} Minuten gelesen, daher ändern sich ihre Werte hier nur so oft, und eine Automatisierung kann verspätet laufen. Plus liest sie in Echtzeit, jede Minute während der Fahrt oder beim Laden.\n\nSie können diese Meldung ignorieren: Die Integration funktioniert genauso."
     },
+    "rejected": {
+      "title": "Runsten hat einen Ladebericht abgelehnt",
+      "description": "Home Assistant hat den Bericht gespeichert. Weitere Ladevorgänge können gesendet werden. Prüfe den Zähler und seine Einheit. Lade die Integration mit der ursprünglichen Installation erneut, um es noch einmal zu versuchen.\n\nInstallationen mit abgelehnten Berichten · {installations}"
+    },
     "pairing": {
       "title": "Kopplungscode · Runsten",
       "description": "Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein."
