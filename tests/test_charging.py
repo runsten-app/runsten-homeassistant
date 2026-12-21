@@ -1,5 +1,6 @@
 """One cable cycle, a separate session meter and delivery through either API."""
 
+import asyncio
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -8,7 +9,11 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 import pytest
 
-from custom_components.runsten.api import RunstenClient, RunstenConnectionError
+from custom_components.runsten.api import (
+    RunstenClient,
+    RunstenConnectionError,
+    RunstenRateLimitedError,
+)
 from custom_components.runsten.charging import observe, sample, storage
 from custom_components.runsten.oauth import RunstenImplementation
 
@@ -122,7 +127,12 @@ async def test_retry(hass, aioclient_mock):
         hass.states.async_set("binary_sensor.plug", "off")
         await hass.async_block_till_done()
         await callbacks[-1](now)
-        assert put.call_args.args[2]["kwh"] == 2.3
+        put.assert_not_called()
+        energy("3400")
+        await hass.async_block_till_done()
+        await callbacks[-1](now + timedelta(seconds=61))
+        assert put.call_args.args[2]["kwh"] == 2.4
+        assert put.call_args.args[2]["coverage"] == "complete"
         assert put.call_args.args[2]["vehicle"] is None
         assert "sensor.meter" not in str(put.call_args)
         await hass.config_entries.async_reload(entry.entry_id)
@@ -187,3 +197,148 @@ async def test_two_chargers(hass, aioclient_mock, shared):
     await options.async_configure(flow["flow_id"], values)
     await hass.async_block_till_done()
     assert second.options["instance"] != first.options["instance"]
+
+
+@pytest.mark.parametrize(
+    "final,coverage,kwh",
+    [(None, "partial", 1), ("101", "complete", 1), ("102", "complete", 2)],
+)
+async def test_closing_meter(hass, aioclient_mock, final, coverage, kwh):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+
+    def energy(value):
+        hass.states.async_set(OPTS["meter"], value, {"unit_of_measurement": "kWh"})
+
+    energy("100")
+    hass.states.async_set(OPTS["plug"], "off")
+    with (
+        patch(
+            "custom_components.runsten.charging.async_track_time_interval",
+            return_value=lambda: None,
+        ) as timer,
+        patch.object(RunstenClient, "put_session", new_callable=AsyncMock) as put,
+    ):
+        await setup(hass, entry)
+        send = timer.call_args.args[1]
+        hass.states.async_set(OPTS["plug"], "on")
+        energy("101")
+        await hass.async_block_till_done()
+        hass.states.async_set(OPTS["plug"], "off")
+        await hass.async_block_till_done()
+        now = dt_util.utcnow()
+        queued = (await storage(hass, entry).async_load())["pending"][0]
+        assert queued["coverage"] == "partial"
+        if final:
+            energy(final)
+            await hass.async_block_till_done()
+        await send(now)
+        put.assert_not_called()
+        await send(now + timedelta(seconds=61))
+        report = put.call_args.args[2]
+        assert report["ended_at"] == queued["ended_at"]
+        assert report["coverage"] == coverage and report["kwh"] == kwh
+
+
+async def test_lost_cable_during_closing_discards_checkpoint(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    hass.states.async_set(OPTS["plug"], "off")
+    hass.states.async_set(OPTS["meter"], "100", {"unit_of_measurement": "kWh"})
+    await setup(hass, entry)
+    hass.states.async_set(OPTS["plug"], "on")
+    hass.states.async_set(OPTS["meter"], "101", {"unit_of_measurement": "kWh"})
+    hass.states.async_set(OPTS["plug"], "off")
+    await hass.async_block_till_done()
+    assert (await storage(hass, entry).async_load())["pending"]
+    hass.states.async_set(OPTS["plug"], "unavailable")
+    hass.states.async_set(OPTS["meter"], "102", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    assert not (await storage(hass, entry).async_load())["pending"]
+
+
+async def test_retry_after_response(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    await storage(hass, entry).async_save(
+        {"instance": "garage", "pending": [{"key": "old"}]}
+    )
+    with (
+        patch(
+            "custom_components.runsten.charging.async_track_time_interval",
+            return_value=lambda: None,
+        ) as timer,
+        patch.object(
+            RunstenClient,
+            "put_session",
+            new_callable=AsyncMock,
+            side_effect=[RunstenRateLimitedError(60), None],
+        ) as put,
+    ):
+        await setup(hass, entry)
+        send = timer.call_args.args[1]
+        now = dt_util.utcnow()
+        with patch(
+            "custom_components.runsten.charging.dt_util.utcnow",
+            return_value=now + timedelta(seconds=30),
+        ):
+            await send(now)
+        await send(now + timedelta(seconds=60))
+        assert put.call_count == 1
+        await send(now + timedelta(seconds=90))
+        assert put.call_count == 2
+
+
+@pytest.mark.parametrize("status", [401, 503])
+async def test_opt_out_before_failed_setup(hass, aioclient_mock, status):
+    aioclient_mock.get(HOSTED + "states", status=status)
+    entry = hosted_entry(share_sessions=False)
+    entry.add_to_hass(hass)
+    await storage(hass, entry).async_save({"pending": [{"key": "old"}]})
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await storage(hass, entry).async_load() is None
+
+
+async def test_unload_drains_session_save(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    hass.states.async_set(OPTS["plug"], "off")
+    hass.states.async_set(OPTS["meter"], "100", {"unit_of_measurement": "kWh"})
+    store = storage(hass, entry)
+    with patch("custom_components.runsten.charging.storage", return_value=store):
+        await setup(hass, entry)
+    hass.states.async_set(OPTS["plug"], "on")
+    hass.states.async_set(OPTS["meter"], "101", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    saving = asyncio.Event()
+    release = asyncio.Event()
+    save = store.async_save
+
+    async def blocked_save(data):
+        saving.set()
+        await release.wait()
+        await save(data)
+
+    unloading = asyncio.Event()
+
+    async def mark_unloading():
+        unloading.set()
+
+    entry.async_on_unload(mark_unloading)
+    with patch.object(store, "async_save", side_effect=blocked_save):
+        hass.states.async_set(OPTS["plug"], "off")
+        async with asyncio.timeout(5):
+            await saving.wait()
+            unload = hass.async_create_task(
+                hass.config_entries.async_unload(entry.entry_id)
+            )
+            await unloading.wait()
+            await asyncio.sleep(0)
+            assert not unload.done()
+            release.set()
+            assert await unload
+    hass.config_entries.async_update_entry(entry, options={"share_sessions": False})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await storage(hass, entry).async_load() is None

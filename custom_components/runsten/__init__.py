@@ -35,6 +35,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> bool:
     """Read the account, then add its vehicles' entities."""
+    if not entry.options.get("share_sessions"):
+        await charging.storage(hass, entry).async_remove()
     token: str | TokenSource
     if "auth_implementation" in entry.data:
         token = await _async_token_source(hass, entry)
@@ -49,7 +51,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> b
     coordinator = RunstenCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
-    await charging.async_start(hass, entry, client)
+    if entry.options.get("share_sessions"):
+        await charging.async_start(hass, entry, client)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

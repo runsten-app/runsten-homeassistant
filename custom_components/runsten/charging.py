@@ -10,13 +10,16 @@ from uuid import uuid4
 
 from homeassistant.helpers.event import (
     async_track_state_change_event,
+    async_track_state_report_event,
     async_track_time_interval,
 )
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from .api import RunstenAuthError, RunstenError, RunstenRateLimitedError
 
 _LOGGER = logging.getLogger(__name__)
+CLOSING_WINDOW = timedelta(minutes=1)
 
 
 def sample(state):
@@ -88,9 +91,6 @@ async def async_start(hass, entry, client):
     """Track cable edges locally and retry completed sessions once a minute."""
     opts = entry.options
     store = storage(hass, entry)
-    if not opts.get("share_sessions"):
-        await store.async_remove()
-        return
     if (
         "auth_implementation" in entry.data
         and "measurements:write" not in entry.data["token"].get("scope", "").split()
@@ -105,41 +105,97 @@ async def async_start(hass, entry, client):
     meter = hass.states.get(opts["meter"])
     data["ready"] = bool(plug and plug.state == "off")
 
+    closing = None
+
     async def persist():
-        await store.async_save(
-            {"instance": opts["instance"], "pending": list(data.get("pending", []))}
-        )
+        snapshot = {
+            "instance": opts["instance"],
+            "pending": list(data.get("pending", [])),
+        }
+        if closing:
+            # If HA restarts before the counter settles, retain the known
+            # delta as partial. Never resume a cable cycle across a restart.
+            snapshot["active"] = {**data["active"], "partial": True}
+            observe(snapshot, "off", sample(meter), closing[0].isoformat())
+            snapshot.pop("ready")
+        await store.async_save(snapshot)
 
     lock = asyncio.Lock()
     retry_at = None
     sending = False
     stopped = False
 
-    def stop():
+    async def stop():
         nonlocal stopped
         stopped = True
+        # Drain writes started before unload so opt-out cannot race a stale save.
+        async with lock:
+            pass
+
+    def finish():
+        nonlocal closing
+        ended, confirmed = closing
+        closing = None
+        if not confirmed:
+            data["active"]["partial"] = True
+        observe(data, "off", sample(meter), ended.isoformat())
 
     async def changed(event):
-        nonlocal plug, meter
+        nonlocal plug, meter, closing
         async with lock:
-            if event.data["entity_id"] == opts["plug"]:
+            if stopped:
+                return
+            at = event.time_fired
+            cable = event.data["entity_id"] == opts["plug"]
+            was_closing = closing
+            before = len(data.get("pending", []))
+            if closing:
+                ended, confirmed = closing
+                if at >= ended + CLOSING_WINDOW:
+                    finish()
+                elif cable:
+                    state = event.data["new_state"]
+                    if state is None or state.state not in ("on", "off"):
+                        closing = None  # observe discards the ambiguous session below
+                    elif state.state == "on":
+                        finish()
+                    else:
+                        return
+                else:
+                    meter = event.data["new_state"]
+                    previous = data["active"].copy()
+                    reading = sample(meter)
+                    observe(data, "on", reading, at.isoformat())
+                    closing = (
+                        ended,
+                        confirmed or (reading is not None and at >= ended),
+                    )
+                    if previous != data["active"]:
+                        await persist()
+                    return
+            if cable:
                 plug = event.data["new_state"]
             else:
                 meter = event.data["new_state"]
-            if stopped:
-                return
-            before = len(data.get("pending", []))
-            observe(
-                data,
-                plug.state if plug else None,
-                sample(meter),
-                event.time_fired.isoformat(),
-            )
-            if len(data.get("pending", [])) != before:
+            if plug and plug.state == "off" and data.get("active"):
+                # The cable and the counter can report in either order. Keep
+                # the cable timestamp even when several final samples follow.
+                closing = (at, False)
+            else:
+                observe(
+                    data, plug.state if plug else None, sample(meter), at.isoformat()
+                )
+            if closing != was_closing or len(data.get("pending", [])) != before:
                 await persist()
 
     async def send(now):
         nonlocal sending, retry_at
+        async with lock:
+            if stopped:
+                return
+            if closing and now >= closing[0] + CLOSING_WINDOW:
+                finish()
+                await persist()
         if (
             stopped
             or sending
@@ -166,10 +222,10 @@ async def async_start(hass, entry, client):
             if not stopped:
                 entry.async_start_reauth(hass)
         except RunstenRateLimitedError as err:
-            retry_at = now + timedelta(seconds=err.retry_after or 60)
+            retry_at = dt_util.utcnow() + timedelta(seconds=err.retry_after or 60)
         except RunstenError:
             _LOGGER.warning("Charging session not accepted, retrying in five minutes")
-            retry_at = now + timedelta(minutes=5)
+            retry_at = dt_util.utcnow() + timedelta(minutes=5)
         else:
             async with lock:
                 if not stopped:
@@ -182,6 +238,7 @@ async def async_start(hass, entry, client):
     entry.async_on_unload(
         async_track_state_change_event(hass, [opts["meter"], opts["plug"]], changed)
     )
+    entry.async_on_unload(async_track_state_report_event(hass, opts["meter"], changed))
     entry.async_on_unload(async_track_time_interval(hass, send, timedelta(minutes=1)))
     async with lock:
         await persist()
