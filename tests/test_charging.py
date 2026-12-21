@@ -130,7 +130,7 @@ async def test_retry(hass, aioclient_mock):
         put.assert_not_called()
         energy("3400")
         await hass.async_block_till_done()
-        await callbacks[-1](now + timedelta(seconds=61))
+        await callbacks[-1](now + timedelta(seconds=121))
         assert put.call_args.args[2]["kwh"] == 2.4
         assert put.call_args.args[2]["coverage"] == "complete"
         assert put.call_args.args[2]["vehicle"] is None
@@ -234,7 +234,7 @@ async def test_closing_meter(hass, aioclient_mock, final, coverage, kwh):
             await hass.async_block_till_done()
         await send(now)
         put.assert_not_called()
-        await send(now + timedelta(seconds=61))
+        await send(now + timedelta(seconds=121))
         report = put.call_args.args[2]
         assert report["ended_at"] == queued["ended_at"]
         assert report["coverage"] == coverage and report["kwh"] == kwh
@@ -305,19 +305,31 @@ async def test_opt_out_before_failed_setup(hass, aioclient_mock, status):
     [
         ("meter", "102", "partial"),
         ("meter", "101", "complete"),
+        ("meter", "101.0", "complete"),
+        ("meter", "unavailable", "partial"),
         ("plug", "on", "complete"),
     ],
 )
-async def test_event_at_closing_deadline(hass, aioclient_mock, entity, value, coverage):
+@pytest.mark.parametrize("timer_first", [False, True])
+async def test_event_at_closing_deadline(
+    hass, aioclient_mock, entity, value, coverage, timer_first
+):
     mock_hosted(aioclient_mock)
     entry = hosted_entry(**OPTS)
     hass.states.async_set(OPTS["plug"], "off")
     hass.states.async_set(OPTS["meter"], "100", {"unit_of_measurement": "kWh"})
-    with patch(
-        "custom_components.runsten.charging.async_track_state_change_event",
-        return_value=lambda: None,
-    ) as listener:
+    with (
+        patch(
+            "custom_components.runsten.charging.async_track_state_change_event",
+            return_value=lambda: None,
+        ) as listener,
+        patch(
+            "custom_components.runsten.charging.async_track_time_interval",
+            return_value=lambda: None,
+        ) as timer,
+    ):
         await setup(hass, entry)
+    send = timer.call_args.args[1]
     changed = listener.call_args.args[2]
     ended = dt_util.utcnow()
 
@@ -335,8 +347,13 @@ async def test_event_at_closing_deadline(hass, aioclient_mock, entity, value, co
     await report("plug", "on", -120)
     await report("plug", "off", 0)
     await report("meter", "101", 10)
-    await report(entity, value, 60)
-    [queued] = (await storage(hass, entry).async_load())["pending"]
+    with patch.object(RunstenClient, "put_session", new_callable=AsyncMock) as put:
+        if timer_first:
+            await send(ended + timedelta(seconds=60))
+        await report(entity, value, 70 if timer_first else 60)
+        await send(ended + timedelta(seconds=120))
+        put.assert_awaited_once()
+        queued = put.call_args.args[2]
     assert queued["coverage"] == coverage
     assert queued["ended_at"] == ended.isoformat()
     assert queued["kwh"] == 1

@@ -20,6 +20,7 @@ from .api import RunstenAuthError, RunstenError, RunstenRateLimitedError
 
 _LOGGER = logging.getLogger(__name__)
 CLOSING_WINDOW = timedelta(minutes=1)
+FINALIZE_AFTER = CLOSING_WINDOW + timedelta(minutes=1)
 
 
 def sample(state):
@@ -151,11 +152,7 @@ async def async_start(hass, entry, client):
             before = len(data.get("pending", []))
             if closing:
                 ended, confirmed = closing
-                if at >= ended + CLOSING_WINDOW:
-                    # A late change cannot be attributed to this cable cycle,
-                    # but it invalidates the earlier closing confirmation.
-                    if not cable and sample(event.data["new_state"]) != sample(meter):
-                        data["active"]["partial"] = True
+                if at >= ended + FINALIZE_AFTER:
                     finish()
                 elif cable:
                     state = event.data["new_state"]
@@ -165,6 +162,15 @@ async def async_start(hass, entry, client):
                         finish()
                     else:
                         return
+                elif at >= ended + CLOSING_WINDOW:
+                    # Freeze energy after the first minute. A late change in
+                    # the next minute invalidates coverage before any upload.
+                    last = sample(meter)
+                    late = sample(event.data["new_state"])
+                    if last is not None and late is not None and late[0] == last[0]:
+                        return
+                    data["active"]["partial"] = True
+                    finish()
                 else:
                     meter = event.data["new_state"]
                     previous = data["active"].copy()
@@ -197,7 +203,7 @@ async def async_start(hass, entry, client):
         async with lock:
             if stopped:
                 return
-            if closing and now >= closing[0] + CLOSING_WINDOW:
+            if closing and now >= closing[0] + FINALIZE_AFTER:
                 finish()
                 await persist()
         if (

@@ -69,7 +69,10 @@ queue. Revoke the grant under Connected apps or the token under API access in Ru
 Home Assistant sends the plug-in and unplug times, charger energy in kWh, resolution,
 coverage, place and stable identifiers. Runsten matches the vehicle. No live readings,
 household history or charger commands are sent. Completed reports retry after outages.
-Counter resets and missing samples mark the total partial. A restart during a session
+After unplugging, the first minute allows final meter readings to arrive. During
+the next minute, a changed or invalid reading marks the frozen total partial.
+Reconnecting ends this check early. Later readings cannot revise a finished session.
+Counter resets and missing samples also mark the total partial. A restart during a session
 or a lost cable signal discards that uncertain session. Sharing starts at the next
 observed connection. Check totals against the charger’s independent session counter,
 including overnight and paused sessions.
