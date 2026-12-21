@@ -36,6 +36,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> bool:
     """Read the account, then add its vehicles' entities."""
     if not entry.options.get("share_sessions"):
+        ir.async_delete_issue(hass, DOMAIN, f"pairing_{entry.entry_id}")
         await charging.storage(hass, entry).async_remove()
     token: str | TokenSource
     if "auth_implementation" in entry.data:
@@ -97,6 +98,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> 
 async def async_remove_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> None:
     """Remove the repair of a Free account with its entry."""
     await charging.storage(hass, entry).async_remove()
+    ir.async_delete_issue(hass, DOMAIN, f"pairing_{entry.entry_id}")
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_FREE}_{entry.entry_id}")
 
 

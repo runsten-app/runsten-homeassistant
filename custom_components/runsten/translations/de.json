@@ -84,17 +84,17 @@
           "share_sessions": "Abgeschlossene Ladevorgänge teilen",
           "meter": "Energiezähler dieser Ladestation",
           "plug": "Kabel angeschlossen",
-          "place": "Runsten-Orts-ID"
+          "pairing": "Kopplungscode"
         },
         "data_description": {
           "track_location": "Ein Device-Tracker für jedes Fahrzeug, an seiner letzten bekannten Position. Ausgeschaltet werden die Tracker entfernt.",
           "share_sessions": "Nach dem Abstecken Beginn, Ende und Energie an Runsten senden, ohne Haushaltsverlauf. Ausschalten beendet die Übertragung und löscht ausstehende Daten.",
-          "place": "ID aus der Adresse des gespeicherten Orts in Runsten kopieren."
+          "pairing": "Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein."
         }
       }
     },
     "error": {
-      "destination": "ID aus der Adresse des gespeicherten Orts in Runsten kopieren.",
+      "destination": "Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein.",
       "sensors": "Beide Sensoren derselben Ladestation auswählen.",
       "duplicate": "Dieser Zähler oder Kabelsensor wird bereits verwendet."
     }
@@ -231,6 +231,10 @@
     "free_plan": {
       "title": "Runsten Free liest Ihre Fahrzeuge alle {minutes} Minuten",
       "description": "Ihr Runsten-Konto nutzt Free: Seine Fahrzeuge werden alle {minutes} Minuten gelesen, daher ändern sich ihre Werte hier nur so oft, und eine Automatisierung kann verspätet laufen. Plus liest sie in Echtzeit, jede Minute während der Fahrt oder beim Laden.\n\nSie können diese Meldung ignorieren: Die Integration funktioniert genauso."
+    },
+    "pairing": {
+      "title": "Kopplungscode · Runsten",
+      "description": "Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein."
     }
   }
 }

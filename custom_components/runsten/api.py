@@ -135,6 +135,14 @@ class RunstenClient:
     async def _get(self, path: str) -> Any:
         return await self._request(path)
 
+    async def pair_installation(self, instance: str, place: str, secret: str) -> None:
+        """Redeem a setup secret without putting it in the request URL."""
+        source = "" if self.hosted else "ha/"
+        await self._request(
+            f"{self._prefix}charger-installations/{source}{instance}",
+            {"place": place, "secret": secret},
+        )
+
     async def put_session(
         self, instance: str, key: str, reading: dict[str, Any]
     ) -> None:

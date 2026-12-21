@@ -84,17 +84,17 @@
           "share_sessions": "Condividi ricariche terminate",
           "meter": "Contatore cumulativo della colonnina",
           "plug": "Cavo collegato",
-          "place": "ID del luogo in Runsten"
+          "pairing": "Codice di associazione"
         },
         "data_description": {
           "track_location": "Un device tracker per ogni veicolo, all’ultima posizione nota. Se disattivato, i tracker vengono rimossi.",
           "share_sessions": "Dopo lo scollegamento invia inizio, fine ed energia a Runsten senza cronologia domestica. Disattiva per interrompere ed eliminare gli invii in attesa.",
-          "place": "Copia l’ID dall’indirizzo del luogo salvato in Runsten."
+          "pairing": "Crea un codice in Impianti di ricarica nelle impostazioni di Runsten e incollalo nelle opzioni dell’integrazione."
         }
       }
     },
     "error": {
-      "destination": "Copia l’ID dall’indirizzo del luogo salvato in Runsten.",
+      "destination": "Crea un codice in Impianti di ricarica nelle impostazioni di Runsten e incollalo nelle opzioni dell’integrazione.",
       "sensors": "Seleziona entrambi i sensori della stessa colonnina.",
       "duplicate": "Un’altra configurazione usa già questo contatore o sensore del cavo."
     }
@@ -231,6 +231,10 @@
     "free_plan": {
       "title": "Runsten Gratis legge i veicoli ogni {minutes} minuti",
       "description": "Il Suo account Runsten è nel piano Gratis: i suoi veicoli vengono letti ogni {minutes} minuti, quindi i loro valori cambiano qui solo con questa frequenza, e un’automazione potrebbe partire in ritardo. Plus li legge in tempo reale, ogni minuto in marcia o in carica.\n\nPuò ignorare questo messaggio: l’integrazione funziona allo stesso modo."
+    },
+    "pairing": {
+      "title": "Codice di associazione · Runsten",
+      "description": "Crea un codice in Impianti di ricarica nelle impostazioni di Runsten e incollalo nelle opzioni dell’integrazione."
     }
   }
 }

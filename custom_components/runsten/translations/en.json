@@ -84,17 +84,17 @@
           "share_sessions": "Share completed charging sessions",
           "meter": "Cumulative energy meter for this charger",
           "plug": "Cable connected",
-          "place": "Runsten place ID"
+          "pairing": "Pairing code"
         },
         "data_description": {
           "track_location": "A device tracker for each vehicle, at its latest known position. Turned off, the trackers are removed.",
           "share_sessions": "Send start, end and energy to Runsten after unplugging. No household history. Turn off to stop sharing and discard pending sessions.",
-          "place": "Copy the ID from the saved place’s address in Runsten."
+          "pairing": "Create a new code in Charger installations in Runsten settings and paste it in the integration options."
         }
       }
     },
     "error": {
-      "destination": "Copy the ID from the saved place’s address in Runsten.",
+      "destination": "Create a new code in Charger installations in Runsten settings and paste it in the integration options.",
       "sensors": "Select both sensors for the same charger.",
       "duplicate": "Another entry already uses this meter or cable sensor."
     }
@@ -231,6 +231,10 @@
     "free_plan": {
       "title": "Runsten Free reads your vehicles every {minutes} minutes",
       "description": "Your Runsten account is on Free: its vehicles are read every {minutes} minutes, so their values change here only that often, and an automation may run late. Plus reads them in real time, every minute while driving or charging.\n\nYou can ignore this message: the integration works the same."
+    },
+    "pairing": {
+      "title": "Pairing code · Runsten",
+      "description": "Create a new code in Charger installations in Runsten settings and paste it in the integration options."
     }
   }
 }

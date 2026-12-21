@@ -8,6 +8,8 @@ from decimal import Decimal, InvalidOperation
 import logging
 from uuid import uuid4
 
+from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_state_report_event,
@@ -16,7 +18,13 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .api import RunstenAuthError, RunstenError, RunstenRateLimitedError
+from .api import (
+    RunstenAuthError,
+    RunstenError,
+    RunstenNotFoundError,
+    RunstenRateLimitedError,
+)
+from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 CLOSING_WINDOW = timedelta(minutes=1)
@@ -97,6 +105,43 @@ async def async_start(hass, entry, client):
     ):
         entry.async_start_reauth(hass)
         return
+
+    def needs_pairing():
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            f"pairing_{entry.entry_id}",
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="pairing",
+        )
+
+    if secret := opts.get("pending_secret"):
+        try:
+            await client.pair_installation(opts["instance"], opts["place"], secret)
+        except RunstenAuthError:
+            entry.async_start_reauth(hass)
+            return
+        except RunstenNotFoundError:
+            hass.config_entries.async_update_entry(
+                entry, options={k: v for k, v in opts.items() if k != "pending_secret"}
+            )
+            needs_pairing()
+            return
+        except RunstenError as err:
+            raise ConfigEntryNotReady("Could not pair charger") from err
+        hass.config_entries.async_update_entry(
+            entry,
+            options={
+                **{k: v for k, v in opts.items() if k != "pending_secret"},
+                "paired": True,
+            },
+        )
+        opts = entry.options
+    elif not opts.get("paired"):
+        needs_pairing()
+        return
+    ir.async_delete_issue(hass, DOMAIN, f"pairing_{entry.entry_id}")
     data = await store.async_load() or {}
     if data.get("instance") != opts["instance"]:
         data = {"instance": opts["instance"]}
@@ -221,6 +266,13 @@ async def async_start(hass, entry, client):
         except RunstenAuthError:
             if not stopped:
                 entry.async_start_reauth(hass)
+        except RunstenNotFoundError:
+            if not stopped:
+                await stop()
+                hass.config_entries.async_update_entry(
+                    entry, options={**opts, "paired": False}
+                )
+                needs_pairing()
         except RunstenRateLimitedError as err:
             retry_at = dt_util.utcnow() + timedelta(seconds=err.retry_after or 60)
         except RunstenError:

@@ -58,8 +58,10 @@ Use a server that supports charging measurements. In the integration’s options
 **Share completed charging sessions**. Select a cumulative energy sensor (Wh, kWh or MWh)
 and a cable-connected binary sensor from the **same dedicated charger**. Use a signal
 that stays on during pauses. A shared household meter or the sum of two chargers cannot
-identify a session. Copy the last part of the saved place’s address in Runsten
-(`/settings/places/<id>`) into **Runsten place ID**.
+identify a session. In Runsten settings, open **Charger installations**, select the saved
+place and create a code for Home Assistant. Paste it into **Pairing code** within 15 minutes.
+Leave the field blank for an unchanged setup. Each installation needs a separate credential.
+If you replace it, generate a new code on the same installation to keep its history.
 
 Sign in again when prompted and approve measurement writes. For token connections,
 give the token `measurements:write` before enabling sharing. Replacing a personal
