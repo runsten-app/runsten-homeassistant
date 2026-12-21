@@ -74,6 +74,11 @@ class RunstenCoordinator(DataUpdateCoordinator[RunstenData]):
         self.stop_charging: Callable[[], Awaitable[None]] | None = None
         self._details_at: datetime | None = None
 
+    @property
+    def inventory_known(self) -> bool:
+        """An empty inventory is authoritative only after a successful read."""
+        return self._details_at is not None
+
     async def _async_update_data(self) -> RunstenData:
         previous = self.data or RunstenData()
         try:

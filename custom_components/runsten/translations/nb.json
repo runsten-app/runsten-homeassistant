@@ -84,17 +84,18 @@
           "share_sessions": "Del fullførte ladeøkter",
           "meter": "Samlet energimåler for laderen",
           "plug": "Kabel tilkoblet",
-          "place": "Steds-ID i Runsten"
+          "pairing": "Paringskode"
         },
         "data_description": {
           "track_location": "En enhetssporing for hvert kjøretøy, på siste kjente posisjon. Når det er slått av, fjernes sporingene.",
           "share_sessions": "Send start, slutt og energi til Runsten etter frakobling uten husholdningens historikk. Slå av for å stoppe og slette ventende økter.",
-          "place": "Kopier ID-en fra adressen til det lagrede stedet i Runsten."
+          "pairing": "Koble til Runsten via HTTPS for å dele ladeøkter. Opprett en ny kode under Ladeinstallasjoner i Runsten-innstillingene og lim den inn i integrasjonsalternativene."
         }
       }
     },
     "error": {
-      "destination": "Kopier ID-en fra adressen til det lagrede stedet i Runsten.",
+      "https_required": "Koble til Runsten via HTTPS for å dele ladeøkter.",
+      "destination": "Opprett en ny kode under Ladeinstallasjoner i Runsten-innstillingene og lim den inn i integrasjonsalternativene.",
       "sensors": "Velg begge sensorene fra samme lader.",
       "duplicate": "Denne måleren eller kabelsensoren er allerede i bruk."
     }
@@ -231,6 +232,10 @@
     "free_plan": {
       "title": "Runsten Free leser kjøretøyene dine hvert {minutes}. minutt",
       "description": "Runsten-kontoen din har Free: kjøretøyene leses hvert {minutes}. minutt, så verdiene endres bare så ofte her, og en automasjon kan kjøre for sent. Plus leser dem i sanntid, hvert minutt under kjøring eller lading.\n\nDu kan se bort fra denne meldingen: integrasjonen fungerer på samme måte."
+    },
+    "pairing": {
+      "title": "Paringskode · Runsten",
+      "description": "Opprett en ny kode under Ladeinstallasjoner i Runsten-innstillingene og lim den inn i integrasjonsalternativene."
     }
   }
 }

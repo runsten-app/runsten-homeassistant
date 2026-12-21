@@ -5,6 +5,7 @@ from __future__ import annotations
 import aiohttp
 from homeassistant.const import CONF_TOKEN, CONF_URL, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import (
     config_entry_oauth2_flow,
     config_validation as cv,
@@ -17,7 +18,7 @@ from homeassistant.helpers.typing import ConfigType
 from . import charging
 from .api import RunstenAuthError, RunstenClient, RunstenConnectionError, TokenSource
 from .const import CONF_HOSTED, DOMAIN, ISSUE_FREE
-from .coordinator import RunstenConfigEntry, RunstenCoordinator
+from .coordinator import RunstenConfigEntry, RunstenCoordinator, RunstenData
 from .oauth import RunstenImplementation
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.DEVICE_TRACKER, Platform.SENSOR]
@@ -36,6 +37,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> bool:
     """Read the account, then add its vehicles' entities."""
     if not entry.options.get("share_sessions"):
+        ir.async_delete_issue(hass, DOMAIN, f"pairing_{entry.entry_id}")
         await charging.storage(hass, entry).async_remove()
     token: str | TokenSource
     if "auth_implementation" in entry.data:
@@ -49,10 +51,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> b
         hosted=entry.data[CONF_HOSTED],
     )
     coordinator = RunstenCoordinator(hass, entry, client)
-    await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     if entry.options.get("share_sessions"):
         await charging.async_start(hass, entry, client)
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryNotReady:
+        if not entry.options.get("share_sessions"):
+            raise
+        # Failing entry setup would cancel the pairing task and its retries.
+        # Platform listeners add vehicles once the next refresh succeeds.
+        coordinator.data = RunstenData()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -103,6 +112,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> 
 async def async_remove_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> None:
     """Remove the repair of a Free account with its entry."""
     await charging.storage(hass, entry).async_remove()
+    ir.async_delete_issue(hass, DOMAIN, f"pairing_{entry.entry_id}")
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_FREE}_{entry.entry_id}")
 
 
@@ -110,5 +120,7 @@ async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: RunstenConfigEntry, device: DeviceEntry
 ) -> bool:
     """Let the user remove a vehicle's device only once the account no longer has it."""
+    if not entry.runtime_data.inventory_known:
+        return False
     vehicles = entry.runtime_data.data.vehicles
     return not any(d == DOMAIN and i in vehicles for d, i in device.identifiers)

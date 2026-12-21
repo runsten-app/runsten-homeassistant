@@ -84,17 +84,18 @@
           "share_sessions": "Partager les recharges terminées",
           "meter": "Compteur d’énergie cumulée de cette borne",
           "plug": "Câble branché",
-          "place": "Identifiant du lieu Runsten"
+          "pairing": "Code d’association"
         },
         "data_description": {
           "track_location": "Un suivi d'appareil par véhicule, à sa dernière position connue. Désactivé, les suivis sont supprimés.",
           "share_sessions": "Après débranchement, transmettre à Runsten le début, la fin et l’énergie, sans historique du foyer. Désactiver pour arrêter et supprimer les envois en attente.",
-          "place": "Copiez l’identifiant dans l’adresse du lieu enregistré dans Runsten."
+          "pairing": "Utilise HTTPS pour la connexion à Runsten afin de partager les sessions de recharge. Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration."
         }
       }
     },
     "error": {
-      "destination": "Copiez l’identifiant dans l’adresse du lieu enregistré dans Runsten.",
+      "https_required": "Utilise HTTPS pour la connexion à Runsten afin de partager les sessions de recharge.",
+      "destination": "Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration.",
       "sensors": "Sélectionnez les deux capteurs de la même borne.",
       "duplicate": "Une autre configuration utilise déjà ce compteur ou ce capteur de branchement."
     }
@@ -231,6 +232,10 @@
     "free_plan": {
       "title": "Runsten Gratuit lit vos véhicules toutes les {minutes} minutes",
       "description": "Votre compte Runsten est en Gratuit : ses véhicules sont lus toutes les {minutes} minutes, leurs valeurs ne changent donc ici qu'à ce rythme, et une automatisation peut se déclencher en retard. Plus les lit en temps réel, chaque minute en trajet ou en charge.\n\nVous pouvez ignorer ce message : l'intégration fonctionne de la même façon."
+    },
+    "pairing": {
+      "title": "Code d’association · Runsten",
+      "description": "Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration."
     }
   }
 }

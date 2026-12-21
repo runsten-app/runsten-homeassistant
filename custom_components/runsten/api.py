@@ -135,6 +135,14 @@ class RunstenClient:
     async def _get(self, path: str) -> Any:
         return await self._request(path)
 
+    async def pair_installation(self, instance: str, place: str, secret: str) -> None:
+        """Redeem a setup secret without putting it in the request URL."""
+        source = "" if self.hosted else "ha/"
+        await self._request(
+            f"{self._prefix}charger-installations/{source}{instance}",
+            {"place": place, "secret": secret},
+        )
+
     async def put_session(
         self, instance: str, key: str, reading: dict[str, Any]
     ) -> None:
@@ -145,6 +153,8 @@ class RunstenClient:
         )
 
     async def _request(self, path: str, reading: dict[str, Any] | None = None) -> Any:
+        if reading is not None and not self._url.startswith("https://"):
+            raise RunstenConnectionError("Charger sharing requires HTTPS")
         token = self._token if isinstance(self._token, str) else await self._token()
         try:
             async with self._session.request(
@@ -161,6 +171,22 @@ class RunstenClient:
                 if resp.status == 401 or (reading is not None and resp.status == 403):
                     raise RunstenAuthError
                 if resp.status == 404:
+                    if reading is not None:
+                        # Only an explicit refusal can discard a pairing code or
+                        # pause uploads. Older servers and proxies may return
+                        # an indistinguishable 404 for an unavailable route.
+                        try:
+                            problem = await resp.json()
+                        except (aiohttp.ContentTypeError, ValueError):
+                            problem = None
+                        error = (
+                            problem.get("error") if isinstance(problem, dict) else None
+                        )
+                        if (
+                            not isinstance(error, dict)
+                            or error.get("code") != "charger_rejected"
+                        ):
+                            raise RunstenConnectionError("Charger endpoint unavailable")
                     raise RunstenNotFoundError(path)
                 if resp.status == 429:
                     raise RunstenRateLimitedError(_retry_after(resp))

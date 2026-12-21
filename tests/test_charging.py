@@ -25,6 +25,7 @@ OPTS = dict(
     plug="binary_sensor.plug",
     place="d0648696-47c1-44db-a6f9-e5eeb1612873",
     instance="garage",
+    paired=True,
 )
 
 
@@ -82,6 +83,11 @@ async def test_routes(hass, aioclient_mock, hosted):
     client = RunstenClient(
         async_get_clientsession(hass), URL, "rst_test", hosted=hosted
     )
+    aioclient_mock.put(
+        prefix.replace("charging-measurements", "charger-installations") + "garage",
+        status=204,
+    )
+    await client.pair_installation("garage", OPTS["place"], "a" * 64)
     await client.put_session("garage", "key", {"kwh": 2})
     assert "scope" not in RunstenImplementation(hass).extra_authorize_data
     assert (
@@ -152,10 +158,13 @@ async def test_opt_in_and_disable(hass, aioclient_mock):
     await setup(hass, entry)
     options = hass.config_entries.options
     flow = await options.async_init(entry.entry_id)
-    values = {k: v for k, v in OPTS.items() if k != "instance"}
+    values = {k: v for k, v in OPTS.items() if k not in ("instance", "place", "paired")}
+    values["pairing"] = OPTS["place"] + "." + OPTS["place"] + "." + "a" * 64
     values["track_location"] = False
-    invalid = await options.async_configure(flow["flow_id"], {**values, "place": "bad"})
-    assert invalid["errors"]["place"] == "destination"
+    invalid = await options.async_configure(
+        flow["flow_id"], {**values, "pairing": "bad"}
+    )
+    assert invalid["errors"]["pairing"] == "destination"
     await options.async_configure(flow["flow_id"], values)
     await hass.async_block_till_done()
     assert entry.options["instance"]
@@ -179,6 +188,7 @@ async def test_two_chargers(hass, aioclient_mock, shared):
     mock_hosted(aioclient_mock)
     first = hosted_entry(**OPTS)
     await setup(hass, first)
+    aioclient_mock.put(HOSTED + "charger-installations/" + OPTS["place"], status=204)
     second = hosted_entry()
     await setup(hass, second)
     options = hass.config_entries.options
@@ -186,7 +196,7 @@ async def test_two_chargers(hass, aioclient_mock, shared):
     values = {
         "track_location": True,
         "share_sessions": True,
-        "place": OPTS["place"],
+        "pairing": OPTS["place"] + "." + OPTS["place"] + "." + "a" * 64,
         "meter": "sensor.second",
         "plug": "binary_sensor.second",
     }
@@ -196,6 +206,7 @@ async def test_two_chargers(hass, aioclient_mock, shared):
     assert result["errors"]["base"] == "duplicate"
     await options.async_configure(flow["flow_id"], values)
     await hass.async_block_till_done()
+    assert "pending_secret" not in second.options and second.options["paired"]
     assert second.options["instance"] != first.options["instance"]
 
 
@@ -415,3 +426,302 @@ async def test_unload_drains_session_save(hass, aioclient_mock):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert await storage(hass, entry).async_load() is None
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+async def test_pairing_required(hass, aioclient_mock, legacy):
+    from homeassistant.helpers import issue_registry as ir
+
+    mock_hosted(aioclient_mock)
+    opts = {k: v for k, v in OPTS.items() if k != "paired"}
+    if not legacy:
+        opts["pending_secret"] = "f" * 64
+        aioclient_mock.put(
+            HOSTED + "charger-installations/garage",
+            status=404,
+            json={"error": {"code": "charger_rejected", "message": "Unavailable"}},
+        )
+    entry = hosted_entry(**opts)
+    await setup(hass, entry)
+    assert "pending_secret" not in entry.options
+    assert not entry.options.get("paired")
+    assert ir.async_get(hass).async_get_issue("runsten", f"pairing_{entry.entry_id}")
+    assert await storage(hass, entry).async_load() is None
+
+
+async def test_revoked_installation_pauses_pending_sessions(hass, aioclient_mock):
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.runsten.api import RunstenNotFoundError
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    queued = {"instance": "garage", "pending": [{"key": "old"}]}
+    await storage(hass, entry).async_save(queued)
+    with (
+        patch(
+            "custom_components.runsten.charging.async_track_time_interval",
+            return_value=lambda: None,
+        ) as timer,
+        patch.object(
+            RunstenClient,
+            "put_session",
+            new_callable=AsyncMock,
+            side_effect=RunstenNotFoundError("unpaired"),
+        ) as put,
+    ):
+        await setup(hass, entry)
+        send = timer.call_args.args[1]
+        await send(dt_util.utcnow())
+        await send(dt_util.utcnow() + timedelta(hours=1))
+        assert put.call_count == 1
+        assert not entry.options.get("paired")
+        assert ir.async_get(hass).async_get_issue(
+            "runsten", f"pairing_{entry.entry_id}"
+        )
+        assert (await storage(hass, entry).async_load())["pending"] == queued["pending"]
+
+
+@pytest.mark.parametrize("refused", [False, True])
+async def test_opt_out_during_pairing(hass, aioclient_mock, refused):
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.runsten.api import RunstenNotFoundError
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**{**OPTS, "paired": False, "pending_secret": "a" * 64})
+    started, release, done = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def pair(*args):
+        started.set()
+        await release.wait()
+        done.set()
+        if refused:
+            raise RunstenNotFoundError
+
+    with patch.object(RunstenClient, "pair_installation", side_effect=pair):
+        entry.add_to_hass(hass)
+        task = hass.async_create_task(hass.config_entries.async_setup(entry.entry_id))
+        async with asyncio.timeout(5):
+            await started.wait()
+            hass.config_entries.async_update_entry(
+                entry, options={"share_sessions": False}
+            )
+            release.set()
+            await done.wait()
+            assert await task
+            await hass.async_block_till_done()
+    assert entry.options == {"share_sessions": False}
+    assert not ir.async_get(hass).async_get_issue(
+        "runsten", f"pairing_{entry.entry_id}"
+    )
+    assert await storage(hass, entry).async_load() is None
+
+
+async def test_legacy_queue_stays_with_its_installation(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    old = "1" * 32
+    entry = hosted_entry(**OPTS)
+    queued = [{"key": "legacy"}]
+    await storage(hass, entry).async_save({"instance": old, "pending": queued})
+    await setup(hass, entry)
+    snapshot = await storage(hass, entry).async_load()
+    assert not snapshot["pending"]
+    assert snapshot["retained"] == {old: queued}
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert (await storage(hass, entry).async_load())["retained"] == {old: queued}
+    hass.config_entries.async_update_entry(entry, options={"share_sessions": False})
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert await storage(hass, entry).async_load() is None
+
+
+async def test_same_installation_recovers_legacy_uuid(hass, aioclient_mock):
+    from uuid import UUID
+
+    mock_hosted(aioclient_mock)
+    instance = OPTS["place"]
+    entry = hosted_entry(**{**OPTS, "instance": instance})
+    queued = [{"key": "original"}]
+    await storage(hass, entry).async_save(
+        {"instance": UUID(instance).hex, "pending": queued}
+    )
+    await setup(hass, entry)
+    snapshot = await storage(hass, entry).async_load()
+    assert snapshot["pending"] == queued and not snapshot["retained"]
+
+
+@pytest.mark.parametrize(
+    "failure,delay",
+    [(RunstenRateLimitedError(125), 125), (RunstenConnectionError(), 60)],
+)
+async def test_pairing_retries_without_blocking_vehicles(
+    hass, aioclient_mock, failure, delay
+):
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.runsten.api import RunstenNotFoundError
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**{**OPTS, "paired": False, "pending_secret": "a" * 64})
+    waiting, retry = asyncio.Event(), asyncio.Event()
+
+    async def pause(seconds):
+        assert seconds == delay
+        waiting.set()
+        await retry.wait()
+
+    with (
+        patch("custom_components.runsten.charging.sleep", side_effect=pause),
+        patch.object(
+            RunstenClient,
+            "pair_installation",
+            side_effect=[failure, RunstenNotFoundError()],
+        ) as pair,
+        patch.object(RunstenClient, "put_session") as put,
+    ):
+        async with asyncio.timeout(5):
+            await setup(hass, entry)
+            await waiting.wait()
+            assert entry.state is ConfigEntryState.LOADED
+            assert hass.states.async_entity_ids("sensor")
+            assert "pending_secret" in entry.options
+            retry.set()
+            await asyncio.sleep(0)
+            assert pair.await_count == 2
+            assert "pending_secret" not in entry.options
+            assert not entry.options["paired"]
+            assert ir.async_get(hass).async_get_issue(
+                "runsten", f"pairing_{entry.entry_id}"
+            )
+            put.assert_not_awaited()
+
+
+async def test_http_cannot_redeem_or_send(hass, aioclient_mock):
+    from homeassistant.const import CONF_URL
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry()
+    await setup(hass, entry)
+    url = "http://example.test"
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_URL: url})
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    values = {k: v for k, v in OPTS.items() if k not in ("instance", "place", "paired")}
+    values.update(
+        track_location=False,
+        pairing=OPTS["place"] + "." + OPTS["place"] + "." + "a" * 64,
+    )
+    result = await hass.config_entries.options.async_configure(flow["flow_id"], values)
+    assert result["errors"] == {"base": "https_required"}
+    assert "pending_secret" not in entry.options
+    token = AsyncMock()
+    client = RunstenClient(async_get_clientsession(hass), url, token, hosted=False)
+    with pytest.raises(RunstenConnectionError, match="HTTPS"):
+        await client.pair_installation("garage", OPTS["place"], "a" * 64)
+    with pytest.raises(RunstenConnectionError, match="HTTPS"):
+        await client.put_session("garage", "key", {})
+    token.assert_not_awaited()
+
+
+async def test_unload_cancels_pending_approval(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**{**OPTS, "paired": False, "pending_secret": "a" * 64})
+    started, cancelled = asyncio.Event(), asyncio.Event()
+
+    async def pair(*args):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    with patch.object(RunstenClient, "pair_installation", side_effect=pair):
+        async with asyncio.timeout(5):
+            await setup(hass, entry)
+            await started.wait()
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            assert cancelled.is_set()
+            assert "pending_secret" in entry.options
+
+
+async def test_pairing_survives_vehicle_outage(hass, aioclient_mock):
+
+    from custom_components.runsten import async_remove_config_entry_device
+
+    from .conftest import STATES
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**{**OPTS, "paired": False, "pending_secret": "a" * 64})
+    retry = asyncio.Event()
+    started = asyncio.Event()
+
+    async def pause(seconds):
+        started.set()
+        await retry.wait()
+
+    with (
+        patch("custom_components.runsten.charging.sleep", side_effect=pause),
+        patch.object(
+            RunstenClient,
+            "pair_installation",
+            side_effect=[RunstenConnectionError(), None],
+        ) as pair,
+        patch.object(
+            RunstenClient, "states", side_effect=[RunstenConnectionError(), STATES]
+        ),
+    ):
+        async with asyncio.timeout(5):
+            await setup(hass, entry)
+            await started.wait()
+            assert not entry.runtime_data.last_update_success
+            current = SimpleNamespace(
+                identifiers={("runsten", STATES[0]["vehicle_id"])}
+            )
+            gone = SimpleNamespace(identifiers={("runsten", "gone")})
+            assert not await async_remove_config_entry_device(hass, entry, current)
+            assert not await async_remove_config_entry_device(hass, entry, gone)
+            assert not hass.states.async_entity_ids("sensor")
+            retry.set()
+            await asyncio.sleep(0)
+            assert pair.await_count == 2
+            assert entry.options["paired"]
+            await entry.runtime_data.async_refresh()
+            assert not await async_remove_config_entry_device(hass, entry, current)
+            assert await async_remove_config_entry_device(hass, entry, gone)
+            await hass.async_block_till_done()
+            assert hass.states.async_entity_ids("sensor")
+
+
+@pytest.mark.parametrize("hosted", [True, False])
+@pytest.mark.parametrize("pair", [True, False])
+@pytest.mark.parametrize(
+    ("body", "rejected"),
+    [
+        (None, False),
+        ({"error": "proxy failure"}, False),
+        ({"error": {"code": "not_found", "message": "Route introuvable"}}, False),
+        (
+            {"error": {"code": "not_found", "message": "no such place or vehicle"}},
+            False,
+        ),
+        ({"error": {"code": "charger_rejected", "message": "no such route"}}, True),
+    ],
+)
+async def test_charger_404_depends_only_on_code(
+    hass, aioclient_mock, hosted, pair, body, rejected
+):
+    from custom_components.runsten.api import RunstenNotFoundError
+
+    prefix = HOSTED if hosted else URL + "/api/v1/"
+    route = "charger-installations/" if pair else "charging-measurements/"
+    source = "" if hosted else "ha/"
+    target = "garage" if pair else "garage/key"
+    aioclient_mock.put(prefix + route + source + target, status=404, json=body)
+    client = RunstenClient(
+        async_get_clientsession(hass), URL, "rst_test", hosted=hosted
+    )
+    with pytest.raises(RunstenNotFoundError if rejected else RunstenConnectionError):
+        if pair:
+            await client.pair_installation("garage", "place", "secret")
+        else:
+            await client.put_session("garage", "key", {"kwh": 2})

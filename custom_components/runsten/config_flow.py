@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 import logging
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from yarl import URL
 
@@ -283,7 +283,7 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
             vol.Optional("plug"): EntitySelector(
                 EntitySelectorConfig(domain="binary_sensor")
             ),
-            vol.Optional("place"): str,
+            vol.Optional("pairing"): TOKEN_SELECTOR,
         }
         errors = {}
         if user_input is not None:
@@ -291,11 +291,31 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 return self.async_create_entry(
                     data={CONF_TRACK_LOCATION: user_input[CONF_TRACK_LOCATION]}
                 )
-            try:
-                user_input["place"] = str(UUID(user_input.get("place", "").strip()))
-            except ValueError:
-                errors["place"] = "destination"
-            if not user_input.get("meter") or not user_input.get("plug"):
+            code = user_input.pop("pairing", "").strip()
+            same = current.get("paired") and all(
+                current.get(k) == user_input.get(k) for k in ("meter", "plug")
+            )
+            if not code and same:
+                user_input.update(
+                    place=current["place"], instance=current["instance"], paired=True
+                )
+            else:
+                try:
+                    place, instance, secret = code.split(".")
+                    if len(secret) != 64 or any(
+                        c not in "0123456789abcdef" for c in secret
+                    ):
+                        raise ValueError
+                    user_input.update(
+                        place=str(UUID(place)),
+                        instance=str(UUID(instance)),
+                        pending_secret=secret,
+                    )
+                except ValueError:
+                    errors["pairing"] = "destination"
+            if URL(self.config_entry.data[CONF_URL]).scheme != "https":
+                errors = {"base": "https_required"}
+            elif not user_input.get("meter") or not user_input.get("plug"):
                 errors["base"] = "sensors"
             elif any(
                 other.entry_id != self.config_entry.entry_id
@@ -307,10 +327,6 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
             ):
                 errors["base"] = "duplicate"
             if not errors:
-                same = all(
-                    current.get(k) == user_input[k] for k in ("place", "meter", "plug")
-                )
-                user_input["instance"] = current["instance"] if same else uuid4().hex
                 return self.async_create_entry(data=user_input)
         return self.async_show_form(
             step_id="init",

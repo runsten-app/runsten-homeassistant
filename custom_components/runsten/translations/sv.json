@@ -84,17 +84,18 @@
           "share_sessions": "Dela avslutade laddningar",
           "meter": "Laddarens ackumulerade energimätare",
           "plug": "Kabel ansluten",
-          "place": "Plats-ID i Runsten"
+          "pairing": "Parkopplingskod"
         },
         "data_description": {
           "track_location": "En enhetsspårare per fordon, på dess senast kända position. Avstängt tas spårarna bort.",
           "share_sessions": "Skicka start, slut och energi till Runsten efter urkoppling utan hushållets historik. Stäng av för att sluta och radera väntande laddningar.",
-          "place": "Kopiera ID från den sparade platsens adress i Runsten."
+          "pairing": "Anslut till Runsten via HTTPS för att dela laddsessioner. Skapa en ny kod under Laddinstallationer i Runstens inställningar och klistra in den i integrationsalternativen."
         }
       }
     },
     "error": {
-      "destination": "Kopiera ID från den sparade platsens adress i Runsten.",
+      "https_required": "Anslut till Runsten via HTTPS för att dela laddsessioner.",
+      "destination": "Skapa en ny kod under Laddinstallationer i Runstens inställningar och klistra in den i integrationsalternativen.",
       "sensors": "Välj båda sensorerna från samma laddare.",
       "duplicate": "Den här mätaren eller kabelsensorn används redan."
     }
@@ -231,6 +232,10 @@
     "free_plan": {
       "title": "Runsten Gratis läser dina fordon var {minutes}:e minut",
       "description": "Ditt Runsten-konto har Gratis: dess fordon läses var {minutes}:e minut, så deras värden ändras här bara så ofta, och en automation kan köras sent. Plus läser dem i realtid, varje minut under körning eller laddning.\n\nDu kan ignorera meddelandet: integrationen fungerar likadant."
+    },
+    "pairing": {
+      "title": "Parkopplingskod · Runsten",
+      "description": "Skapa en ny kod under Laddinstallationer i Runstens inställningar och klistra in den i integrationsalternativen."
     }
   }
 }
