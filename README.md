@@ -106,7 +106,9 @@ coverage, place and stable identifiers. Runsten matches the vehicle. No live rea
 household history or charger commands are sent. Completed reports retry after outages.
 
 If Runsten rejects an individual report as invalid, Home Assistant keeps it locally
-and shows a warning in **Settings → Repairs**. Other reports continue at the usual
+and lists the affected installation IDs in **Settings → Repairs**. The installation
+ID is the middle part of the pairing code. Never share the full code. Each ID
+disappears once its last rejected report succeeds. Other reports continue at the usual
 pace. Check the meter, its unit and the server version. Reload the integration with
 the original installation to retry saved reports once, after new reports. The
 original values stay unchanged. Disabling sharing deletes all saved reports,

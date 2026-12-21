@@ -235,7 +235,7 @@
     },
     "rejected": {
       "title": "Runsten could not accept a charging report",
-      "description": "Home Assistant kept the report. Other sessions can still be sent. Check the meter and its unit. Reload the integration with the original installation to retry."
+      "description": "Home Assistant kept the report. Other sessions can still be sent. Check the meter and its unit. Reload the integration with the original installation to retry.\n\nInstallations with rejected reports · {installations}"
     },
     "pairing": {
       "title": "Pairing code · Runsten",

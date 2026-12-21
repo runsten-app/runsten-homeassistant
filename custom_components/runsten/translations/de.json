@@ -235,7 +235,7 @@
     },
     "rejected": {
       "title": "Runsten hat einen Ladebericht abgelehnt",
-      "description": "Home Assistant hat den Bericht gespeichert. Weitere Ladevorgänge können gesendet werden. Prüfe den Zähler und seine Einheit. Lade die Integration mit der ursprünglichen Installation erneut, um es noch einmal zu versuchen."
+      "description": "Home Assistant hat den Bericht gespeichert. Weitere Ladevorgänge können gesendet werden. Prüfe den Zähler und seine Einheit. Lade die Integration mit der ursprünglichen Installation erneut, um es noch einmal zu versuchen.\n\nInstallationen mit abgelehnten Berichten · {installations}"
     },
     "pairing": {
       "title": "Kopplungscode · Runsten",

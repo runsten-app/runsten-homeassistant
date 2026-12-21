@@ -235,7 +235,7 @@
     },
     "rejected": {
       "title": "Runsten ha rechazado un informe de carga",
-      "description": "Home Assistant ha guardado el informe. Las demás sesiones se pueden seguir enviando. Compruebe el contador y su unidad. Para volver a intentarlo, recargue la integración con la instalación original."
+      "description": "Home Assistant ha guardado el informe. Las demás sesiones se pueden seguir enviando. Compruebe el contador y su unidad. Para volver a intentarlo, recargue la integración con la instalación original.\n\nInstalaciones con informes rechazados · {installations}"
     },
     "pairing": {
       "title": "Código de vinculación · Runsten",

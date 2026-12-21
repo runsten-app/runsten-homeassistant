@@ -235,7 +235,7 @@
     },
     "rejected": {
       "title": "Runsten ha rifiutato un resoconto di ricarica",
-      "description": "Home Assistant ha conservato il resoconto. È ancora possibile inviare le altre sessioni. Verifica il contatore e la sua unità. Per riprovare, ricarica l’integrazione con l’installazione originale."
+      "description": "Home Assistant ha conservato il resoconto. È ancora possibile inviare le altre sessioni. Verifica il contatore e la sua unità. Per riprovare, ricarica l’integrazione con l’installazione originale.\n\nInstallazioni con resoconti rifiutati · {installations}"
     },
     "pairing": {
       "title": "Codice di associazione · Runsten",

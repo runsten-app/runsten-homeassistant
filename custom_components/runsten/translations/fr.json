@@ -235,7 +235,7 @@
     },
     "rejected": {
       "title": "Runsten a refusé un relevé de charge",
-      "description": "Home Assistant a conservé le relevé. Les autres sessions peuvent toujours être envoyées. Vérifiez le compteur et son unité. Pour réessayer, rechargez l’intégration avec l’installation d’origine."
+      "description": "Home Assistant a conservé le relevé. Les autres sessions peuvent toujours être envoyées. Vérifiez le compteur et son unité. Pour réessayer, rechargez l’intégration avec l’installation d’origine.\n\nInstallations avec des relevés refusés · {installations}"
     },
     "pairing": {
       "title": "Code d’association · Runsten",

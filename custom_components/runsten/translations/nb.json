@@ -235,7 +235,7 @@
     },
     "rejected": {
       "title": "Runsten avviste en laderapport",
-      "description": "Home Assistant har lagret rapporten. Andre ladeøkter kan fortsatt sendes. Sjekk måleren og enheten. Last inn integrasjonen på nytt med den opprinnelige installasjonen for å prøve igjen."
+      "description": "Home Assistant har lagret rapporten. Andre ladeøkter kan fortsatt sendes. Sjekk måleren og enheten. Last inn integrasjonen på nytt med den opprinnelige installasjonen for å prøve igjen.\n\nInstallasjoner med avviste rapporter · {installations}"
     },
     "pairing": {
       "title": "Paringskode · Runsten",

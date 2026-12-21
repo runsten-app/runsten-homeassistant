@@ -196,7 +196,17 @@ async def _track(hass, entry, client, store, needs_pairing):
     data = _queue(saved, opts["instance"])
     # Keep the original payloads in the installation queue on disk. A reload
     # retries rejected reports once, after any reports not yet tried.
-    rejected = set(saved.get("rejected_keys", []))
+    rejected_keys = set(saved.get("rejected_keys", []))
+    # Resolve ownership from the queues after normalizing legacy UUIDs.
+    rejected = {
+        item["key"]: instance
+        for instance, reports in {
+            **data["retained"],
+            data["instance"]: data["pending"],
+        }.items()
+        for item in reports
+        if item["key"] in rejected_keys
+    }
     deferred = []
     data["pending"].sort(key=lambda item: item["key"] in rejected)
 
@@ -210,6 +220,9 @@ async def _track(hass, entry, client, store, needs_pairing):
                 is_fixable=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key="rejected",
+                translation_placeholders={
+                    "installations": ", ".join(sorted(set(rejected.values())))
+                },
             )
         else:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
@@ -361,7 +374,7 @@ async def _track(hass, entry, client, store, needs_pairing):
             async with lock:
                 if not stopped and entry.options is opts:
                     deferred.append(data["pending"].pop(0))
-                    rejected.add(key)
+                    rejected[key] = data["instance"]
                     await persist()
                     if not stopped and entry.options is opts:
                         update_warning()
@@ -374,7 +387,7 @@ async def _track(hass, entry, client, store, needs_pairing):
             async with lock:
                 if not stopped and entry.options is opts:
                     data["pending"].pop(0)
-                    rejected.discard(key)
+                    rejected.pop(key, None)
                     await persist()
                     if not stopped and entry.options is opts:
                         update_warning()

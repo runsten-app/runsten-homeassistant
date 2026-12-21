@@ -235,7 +235,7 @@
     },
     "rejected": {
       "title": "Runsten heeft een laadrapport geweigerd",
-      "description": "Home Assistant heeft het rapport bewaard. Andere sessies kunnen nog steeds worden verzonden. Controleer de meter en de eenheid. Laad de integratie opnieuw met de oorspronkelijke installatie om het nogmaals te proberen."
+      "description": "Home Assistant heeft het rapport bewaard. Andere sessies kunnen nog steeds worden verzonden. Controleer de meter en de eenheid. Laad de integratie opnieuw met de oorspronkelijke installatie om het nogmaals te proberen.\n\nInstallaties met geweigerde rapporten · {installations}"
     },
     "pairing": {
       "title": "Koppelcode · Runsten",
