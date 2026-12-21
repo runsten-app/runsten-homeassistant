@@ -363,7 +363,11 @@ async def test_pairing_required(hass, aioclient_mock, legacy):
     opts = {k: v for k, v in OPTS.items() if k != "paired"}
     if not legacy:
         opts["pending_secret"] = "f" * 64
-        aioclient_mock.put(HOSTED + "charger-installations/garage", status=404)
+        aioclient_mock.put(
+            HOSTED + "charger-installations/garage",
+            status=404,
+            json={"error": {"code": "charger_rejected", "message": "Unavailable"}},
+        )
     entry = hosted_entry(**opts)
     await setup(hass, entry)
     assert "pending_secret" not in entry.options
@@ -606,33 +610,35 @@ async def test_pairing_survives_vehicle_outage(hass, aioclient_mock):
 
 
 @pytest.mark.parametrize("hosted", [True, False])
+@pytest.mark.parametrize("pair", [True, False])
 @pytest.mark.parametrize(
-    "body", [None, {"error": {"code": "not_found", "message": "no such route"}}]
+    ("body", "rejected"),
+    [
+        (None, False),
+        ({"error": "proxy failure"}, False),
+        ({"error": {"code": "not_found", "message": "Route introuvable"}}, False),
+        (
+            {"error": {"code": "not_found", "message": "no such place or vehicle"}},
+            False,
+        ),
+        ({"error": {"code": "charger_rejected", "message": "no such route"}}, True),
+    ],
 )
-async def test_missing_measurement_endpoint_is_retryable(
-    hass, aioclient_mock, hosted, body
+async def test_charger_404_depends_only_on_code(
+    hass, aioclient_mock, hosted, pair, body, rejected
 ):
-    prefix = (
-        HOSTED + "charging-measurements/"
-        if hosted
-        else URL + "/api/v1/charging-measurements/ha/"
-    )
-    aioclient_mock.put(prefix + "garage/key", status=404, json=body)
+    from custom_components.runsten.api import RunstenNotFoundError
+
+    prefix = HOSTED if hosted else URL + "/api/v1/"
+    route = "charger-installations/" if pair else "charging-measurements/"
+    source = "" if hosted else "ha/"
+    target = "garage" if pair else "garage/key"
+    aioclient_mock.put(prefix + route + source + target, status=404, json=body)
     client = RunstenClient(
         async_get_clientsession(hass), URL, "rst_test", hosted=hosted
     )
-    with pytest.raises(RunstenConnectionError):
-        await client.put_session("garage", "key", {"kwh": 2})
-
-
-async def test_measurement_refusal_requires_pairing(hass, aioclient_mock):
-    from custom_components.runsten.api import RunstenNotFoundError
-
-    aioclient_mock.put(
-        HOSTED + "charging-measurements/garage/key",
-        status=404,
-        json={"error": {"code": "not_found", "message": "no such place or vehicle"}},
-    )
-    client = RunstenClient(async_get_clientsession(hass), URL, "rst_test", hosted=True)
-    with pytest.raises(RunstenNotFoundError):
-        await client.put_session("garage", "key", {"kwh": 2})
+    with pytest.raises(RunstenNotFoundError if rejected else RunstenConnectionError):
+        if pair:
+            await client.pair_installation("garage", "place", "secret")
+        else:
+            await client.put_session("garage", "key", {"kwh": 2})

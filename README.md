@@ -65,7 +65,10 @@ If you replace it, generate a new code on the same installation to keep its hist
 
 If approval times out, Home Assistant retries separately while vehicle entities stay
 available. If the server accepted the code but the reply was lost, replaying it returns
-404. When Home Assistant asks for another code, generate one for the same installation.
+404 with the error code `charger_rejected`. Other 404 responses keep the pending code
+or queued reports for retry. If retries persist, check that the server supports
+charger pairing and returns `charger_rejected` for refusals.
+When Home Assistant asks for another code, generate one for the same installation.
 A new code cancels the previous pairing. Home Assistant never assumes approval.
 
 **Upgrading from a place ID.** Before upgrading either side, leave the old integration
