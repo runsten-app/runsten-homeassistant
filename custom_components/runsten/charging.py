@@ -152,6 +152,10 @@ async def async_start(hass, entry, client):
             if closing:
                 ended, confirmed = closing
                 if at >= ended + CLOSING_WINDOW:
+                    # A late change cannot be attributed to this cable cycle,
+                    # but it invalidates the earlier closing confirmation.
+                    if not cable and sample(event.data["new_state"]) != sample(meter):
+                        data["active"]["partial"] = True
                     finish()
                 elif cable:
                     state = event.data["new_state"]

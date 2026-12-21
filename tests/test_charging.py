@@ -300,6 +300,48 @@ async def test_opt_out_before_failed_setup(hass, aioclient_mock, status):
     assert await storage(hass, entry).async_load() is None
 
 
+@pytest.mark.parametrize(
+    "entity,value,coverage",
+    [
+        ("meter", "102", "partial"),
+        ("meter", "101", "complete"),
+        ("plug", "on", "complete"),
+    ],
+)
+async def test_event_at_closing_deadline(hass, aioclient_mock, entity, value, coverage):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    hass.states.async_set(OPTS["plug"], "off")
+    hass.states.async_set(OPTS["meter"], "100", {"unit_of_measurement": "kWh"})
+    with patch(
+        "custom_components.runsten.charging.async_track_state_change_event",
+        return_value=lambda: None,
+    ) as listener:
+        await setup(hass, entry)
+    changed = listener.call_args.args[2]
+    ended = dt_util.utcnow()
+
+    async def report(key, state, seconds):
+        reading = SimpleNamespace(
+            state=state, attributes={"unit_of_measurement": "kWh"}
+        )
+        await changed(
+            SimpleNamespace(
+                time_fired=ended + timedelta(seconds=seconds),
+                data={"entity_id": OPTS[key], "new_state": reading},
+            )
+        )
+
+    await report("plug", "on", -120)
+    await report("plug", "off", 0)
+    await report("meter", "101", 10)
+    await report(entity, value, 60)
+    [queued] = (await storage(hass, entry).async_load())["pending"]
+    assert queued["coverage"] == coverage
+    assert queued["ended_at"] == ended.isoformat()
+    assert queued["kwh"] == 1
+
+
 async def test_unload_drains_session_save(hass, aioclient_mock):
     mock_hosted(aioclient_mock)
     entry = hosted_entry(**OPTS)
