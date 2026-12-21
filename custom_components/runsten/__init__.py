@@ -5,6 +5,7 @@ from __future__ import annotations
 import aiohttp
 from homeassistant.const import CONF_TOKEN, CONF_URL, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import (
     config_entry_oauth2_flow,
     config_validation as cv,
@@ -17,7 +18,7 @@ from homeassistant.helpers.typing import ConfigType
 from . import charging
 from .api import RunstenAuthError, RunstenClient, RunstenConnectionError, TokenSource
 from .const import CONF_HOSTED, DOMAIN, ISSUE_FREE
-from .coordinator import RunstenConfigEntry, RunstenCoordinator
+from .coordinator import RunstenConfigEntry, RunstenCoordinator, RunstenData
 from .oauth import RunstenImplementation
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.DEVICE_TRACKER, Platform.SENSOR]
@@ -50,10 +51,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> b
         hosted=entry.data[CONF_HOSTED],
     )
     coordinator = RunstenCoordinator(hass, entry, client)
-    await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     if entry.options.get("share_sessions"):
         await charging.async_start(hass, entry, client)
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryNotReady:
+        if not entry.options.get("share_sessions"):
+            raise
+        # Failing entry setup would cancel the pairing task and its retries.
+        # Platform listeners add vehicles once the next refresh succeeds.
+        coordinator.data = RunstenData()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 

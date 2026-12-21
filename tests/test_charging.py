@@ -565,3 +565,41 @@ async def test_unload_cancels_pending_approval(hass, aioclient_mock):
             assert await hass.config_entries.async_unload(entry.entry_id)
             assert cancelled.is_set()
             assert "pending_secret" in entry.options
+
+
+async def test_pairing_survives_vehicle_outage(hass, aioclient_mock):
+
+    from .conftest import STATES
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**{**OPTS, "paired": False, "pending_secret": "a" * 64})
+    retry = asyncio.Event()
+    started = asyncio.Event()
+
+    async def pause(seconds):
+        started.set()
+        await retry.wait()
+
+    with (
+        patch("custom_components.runsten.charging.sleep", side_effect=pause),
+        patch.object(
+            RunstenClient,
+            "pair_installation",
+            side_effect=[RunstenConnectionError(), None],
+        ) as pair,
+        patch.object(
+            RunstenClient, "states", side_effect=[RunstenConnectionError(), STATES]
+        ),
+    ):
+        async with asyncio.timeout(5):
+            await setup(hass, entry)
+            await started.wait()
+            assert not entry.runtime_data.last_update_success
+            assert not hass.states.async_entity_ids("sensor")
+            retry.set()
+            await asyncio.sleep(0)
+            assert pair.await_count == 2
+            assert entry.options["paired"]
+            await entry.runtime_data.async_refresh()
+            await hass.async_block_till_done()
+            assert hass.states.async_entity_ids("sensor")
