@@ -1,2 +1,5 @@
 pytest-homeassistant-custom-component==0.13.375
 ruff==0.17.3
+
+# The pinned Home Assistant test fixture patches habluetooth.util.recover_adapter.
+habluetooth==7.1.2

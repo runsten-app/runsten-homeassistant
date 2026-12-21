@@ -14,6 +14,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.typing import ConfigType
 
+from . import charging
 from .api import RunstenAuthError, RunstenClient, RunstenConnectionError, TokenSource
 from .const import CONF_HOSTED, DOMAIN, ISSUE_FREE
 from .coordinator import RunstenConfigEntry, RunstenCoordinator
@@ -34,6 +35,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> bool:
     """Read the account, then add its vehicles' entities."""
+    if not entry.options.get("share_sessions"):
+        await charging.storage(hass, entry).async_remove()
     token: str | TokenSource
     if "auth_implementation" in entry.data:
         token = await _async_token_source(hass, entry)
@@ -48,6 +51,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> b
     coordinator = RunstenCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    if entry.options.get("share_sessions"):
+        await charging.async_start(hass, entry, client)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -86,11 +91,18 @@ async def _async_token_source(
 
 async def async_unload_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> bool:
     """Remove the entities."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    # HA limits how long it waits for unload callbacks. Drain here so a slow
+    # save cannot recreate the queue after sharing is disabled or removed.
+    if stop := entry.runtime_data.stop_charging:
+        await stop()
+    return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> None:
     """Remove the repair of a Free account with its entry."""
+    await charging.storage(hass, entry).async_remove()
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_FREE}_{entry.entry_id}")
 
 

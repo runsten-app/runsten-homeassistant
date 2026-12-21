@@ -11,7 +11,7 @@
       },
       "token": {
         "title": "Verbinden met een toegangstoken",
-        "description": "Plak een persoonlijk toegangstoken van uw Runsten-account: in Runsten, Instellingen, API-toegang, Nieuw toegangstoken. Het kan alleen uw gegevens lezen, en u kunt het daar intrekken.",
+        "description": "Plak een persoonlijk toegangstoken van uw Runsten-account: in Runsten, Instellingen, API-toegang, Nieuw toegangstoken. Standaard geeft het token alleen leestoegang. Je kunt het daar intrekken.",
         "data": {
           "token": "Toegangstoken"
         },
@@ -43,6 +43,10 @@
       "reauth_oauth": {
         "title": "Opnieuw aanmelden bij Runsten",
         "description": "Runsten laat Home Assistant dit account niet meer lezen: de verbinding is verbroken in Runsten, onder Instellingen, Gekoppelde apps, of 30 dagen niet gebruikt. Meld u opnieuw aan met hetzelfde account."
+      },
+      "reauth_charging": {
+        "title": "Voltooide laadsessies delen",
+        "description": "Meld je opnieuw aan om Home Assistant voltooide laadsessies te laten verzenden."
       }
     },
     "error": {
@@ -64,7 +68,8 @@
       "oauth_error": "Het antwoord van Runsten op de aanmelding is niet geldig.",
       "oauth_failed": "De tokens van Runsten konden niet worden verkregen.",
       "oauth_timeout": "De tokens van Runsten konden niet op tijd worden verkregen.",
-      "oauth_unauthorized": "Runsten heeft de aanmelding geweigerd."
+      "oauth_unauthorized": "Runsten heeft de aanmelding geweigerd.",
+      "missing_write": "Runsten heeft geen toestemming gegeven om laadmetingen te verzenden."
     },
     "create_entry": {
       "default": "Verbonden met Runsten."
@@ -75,12 +80,23 @@
       "init": {
         "title": "Opties van Runsten",
         "data": {
-          "track_location": "De positie van de voertuigen volgen"
+          "track_location": "De positie van de voertuigen volgen",
+          "share_sessions": "Voltooide laadsessies delen",
+          "meter": "Cumulatieve energiemeter van de laadpaal",
+          "plug": "Kabel aangesloten",
+          "place": "Locatie-ID in Runsten"
         },
         "data_description": {
-          "track_location": "Een apparaattracker per voertuig, op de laatst bekende positie. Uitgeschakeld worden de trackers verwijderd."
+          "track_location": "Een apparaattracker per voertuig, op de laatst bekende positie. Uitgeschakeld worden de trackers verwijderd.",
+          "share_sessions": "Stuur na het loskoppelen begin, einde en energie naar Runsten zonder huishoudgeschiedenis. Schakel uit om te stoppen en wachtende sessies te wissen.",
+          "place": "Kopieer de ID uit het adres van de opgeslagen locatie in Runsten."
         }
       }
+    },
+    "error": {
+      "destination": "Kopieer de ID uit het adres van de opgeslagen locatie in Runsten.",
+      "sensors": "Selecteer beide sensoren van dezelfde laadpaal.",
+      "duplicate": "Deze meter of kabelsensor is al in gebruik."
     }
   },
   "entity": {

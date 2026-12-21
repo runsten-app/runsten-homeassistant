@@ -11,7 +11,7 @@
       },
       "token": {
         "title": "Connect with an access token",
-        "description": "Paste a personal access token of your Runsten account: in Runsten, Settings, API access, New access token. It only reads your data, and you can revoke it there.",
+        "description": "Paste a personal access token of your Runsten account: in Runsten, Settings, API access, New access token. By default the token is read-only. You can revoke it there.",
         "data": {
           "token": "Access token"
         },
@@ -43,6 +43,10 @@
       "reauth_oauth": {
         "title": "Sign in to Runsten again",
         "description": "Runsten no longer lets Home Assistant read this account: it was disconnected in Runsten, under Settings, Connected apps, or not used for 30 days. Sign in again with the same account."
+      },
+      "reauth_charging": {
+        "title": "Share completed charging sessions",
+        "description": "Sign in again to allow Home Assistant to send completed charging sessions."
       }
     },
     "error": {
@@ -64,7 +68,8 @@
       "oauth_error": "Runsten's answer to the sign-in is not valid.",
       "oauth_failed": "Runsten's tokens could not be obtained.",
       "oauth_timeout": "Runsten's tokens could not be obtained in time.",
-      "oauth_unauthorized": "Runsten refused the sign-in."
+      "oauth_unauthorized": "Runsten refused the sign-in.",
+      "missing_write": "Runsten did not grant permission to send charging measurements."
     },
     "create_entry": {
       "default": "Connected to Runsten."
@@ -75,12 +80,23 @@
       "init": {
         "title": "Runsten options",
         "data": {
-          "track_location": "Track the vehicles' position"
+          "track_location": "Track the vehicles' position",
+          "share_sessions": "Share completed charging sessions",
+          "meter": "Cumulative energy meter for this charger",
+          "plug": "Cable connected",
+          "place": "Runsten place ID"
         },
         "data_description": {
-          "track_location": "A device tracker for each vehicle, at its latest known position. Turned off, the trackers are removed."
+          "track_location": "A device tracker for each vehicle, at its latest known position. Turned off, the trackers are removed.",
+          "share_sessions": "Send start, end and energy to Runsten after unplugging. No household history. Turn off to stop sharing and discard pending sessions.",
+          "place": "Copy the ID from the saved place’s address in Runsten."
         }
       }
+    },
+    "error": {
+      "destination": "Copy the ID from the saved place’s address in Runsten.",
+      "sensors": "Select both sensors for the same charger.",
+      "duplicate": "Another entry already uses this meter or cable sensor."
     }
   },
   "entity": {

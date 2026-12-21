@@ -35,7 +35,7 @@ reads your account at least once every 30 days.
 Choose **Use an access token** instead:
 
 1. In Runsten: **Settings → API access → New access token**. Copy the token (it starts with
-   `rst_`). It only reads your data; you can revoke it there at any time.
+   `rst_`). It is read-only by default; you can revoke it there at any time.
 2. In Home Assistant, paste the token.
 
 Each vehicle becomes a device, named as in Runsten (never by its VIN).
@@ -51,6 +51,31 @@ them in real time (every minute while driving or charging).
 Choose **Use an access token**, open **Advanced settings** in the form and replace `https://my.runsten.app` with your instance's
 address, then paste a token of that instance. The integration reads the instance's API,
 `/api/v1`, with the same entities; there is no offer and no repair.
+
+## Optional charging measurements
+
+Use a server that supports charging measurements. In the integration’s options, enable
+**Share completed charging sessions**. Select a cumulative energy sensor (Wh, kWh or MWh)
+and a cable-connected binary sensor from the **same dedicated charger**. Use a signal
+that stays on during pauses. A shared household meter or the sum of two chargers cannot
+identify a session. Copy the last part of the saved place’s address in Runsten
+(`/settings/places/<id>`) into **Runsten place ID**.
+
+Sign in again when prompted and approve measurement writes. For token connections,
+give the token `measurements:write` before enabling sharing. Replacing a personal
+token requires opting in again. Disable sharing to stop new reports and clear the local
+queue. Revoke the grant under Connected apps or the token under API access in Runsten.
+
+Home Assistant sends the plug-in and unplug times, charger energy in kWh, resolution,
+coverage, place and stable identifiers. Runsten matches the vehicle. No live readings,
+household history or charger commands are sent. Completed reports retry after outages.
+After unplugging, the first minute allows final meter readings to arrive. During
+the next minute, a changed or invalid reading marks the frozen total partial.
+Reconnecting ends this check early. Later readings cannot revise a finished session.
+Counter resets and missing samples also mark the total partial. A restart during a session
+or a lost cable signal discards that uncertain session. Sharing starts at the next
+observed connection. Check totals against the charger’s independent session counter,
+including overnight and paused sessions.
 
 ## Entities
 

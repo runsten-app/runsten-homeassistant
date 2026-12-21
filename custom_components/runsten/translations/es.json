@@ -11,7 +11,7 @@
       },
       "token": {
         "title": "Conectar con un token de acceso",
-        "description": "Pegue un token de acceso personal de su cuenta de Runsten: en Runsten, Configuración, Acceso a la API, Nuevo token de acceso. Solo lee sus datos y puede revocarlo allí mismo.",
+        "description": "Pegue un token de acceso personal de su cuenta de Runsten: en Runsten, Configuración, Acceso a la API, Nuevo token de acceso. Por defecto el token es de solo lectura. Puedes revocarlo allí.",
         "data": {
           "token": "Token de acceso"
         },
@@ -43,6 +43,10 @@
       "reauth_oauth": {
         "title": "Volver a iniciar sesión en Runsten",
         "description": "Runsten ya no permite que Home Assistant lea esta cuenta: se desconectó en Runsten, en Configuración, Aplicaciones conectadas, o no se ha usado en 30 días. Vuelva a iniciar sesión con la misma cuenta."
+      },
+      "reauth_charging": {
+        "title": "Compartir cargas finalizadas",
+        "description": "Vuelve a iniciar sesión para permitir que Home Assistant envíe cargas finalizadas."
       }
     },
     "error": {
@@ -64,7 +68,8 @@
       "oauth_error": "La respuesta de Runsten al inicio de sesión no es válida.",
       "oauth_failed": "No se pudieron obtener los tokens de Runsten.",
       "oauth_timeout": "No se pudieron obtener a tiempo los tokens de Runsten.",
-      "oauth_unauthorized": "Runsten rechazó el inicio de sesión."
+      "oauth_unauthorized": "Runsten rechazó el inicio de sesión.",
+      "missing_write": "Runsten no autorizó el envío de mediciones de carga."
     },
     "create_entry": {
       "default": "Conectado con Runsten."
@@ -75,12 +80,23 @@
       "init": {
         "title": "Opciones de Runsten",
         "data": {
-          "track_location": "Seguir la posición de los vehículos"
+          "track_location": "Seguir la posición de los vehículos",
+          "share_sessions": "Compartir cargas finalizadas",
+          "meter": "Contador acumulado del cargador",
+          "plug": "Cable conectado",
+          "place": "ID del lugar en Runsten"
         },
         "data_description": {
-          "track_location": "Un rastreador de dispositivo por vehículo, en su última posición conocida. Si se desactiva, los rastreadores se eliminan."
+          "track_location": "Un rastreador de dispositivo por vehículo, en su última posición conocida. Si se desactiva, los rastreadores se eliminan.",
+          "share_sessions": "Al desconectar, enviar inicio, fin y energía a Runsten sin historial del hogar. Desactivar para detener y borrar los envíos pendientes.",
+          "place": "Copia el ID de la dirección del lugar guardado en Runsten."
         }
       }
+    },
+    "error": {
+      "destination": "Copia el ID de la dirección del lugar guardado en Runsten.",
+      "sensors": "Selecciona ambos sensores del mismo cargador.",
+      "duplicate": "Otra configuración ya usa este contador o sensor de cable."
     }
   },
   "entity": {

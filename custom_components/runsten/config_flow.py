@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 import logging
 from typing import Any
+from uuid import UUID, uuid4
 
 from yarl import URL
 
@@ -32,6 +33,8 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import config_entry_oauth2_flow
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -116,7 +119,13 @@ class RunstenConfigFlow(
         # A new implementation, its PKCE verifier with it, for each sign-in; the one in
         # use renews the entries' tokens, which need no verifier.
         config_entry_oauth2_flow.async_register_implementation(
-            self.hass, DOMAIN, RunstenImplementation(self.hass)
+            self.hass,
+            DOMAIN,
+            RunstenImplementation(
+                self.hass,
+                measurements=self.source == SOURCE_REAUTH
+                and bool(self._get_reauth_entry().options.get("share_sessions")),
+            ),
         )
         return await self.async_step_pick_implementation({"implementation": DOMAIN})
 
@@ -138,6 +147,11 @@ class RunstenConfigFlow(
         data = {**data, CONF_URL: DEFAULT_URL, CONF_HOSTED: True}
         if self.source == SOURCE_REAUTH:
             self._abort_if_unique_id_mismatch(reason="wrong_account")
+            if (
+                self._get_reauth_entry().options.get("share_sessions")
+                and "measurements:write" not in data["token"].get("scope", "").split()
+            ):
+                return self.async_abort(reason="missing_write")
             return self.async_update_reload_and_abort(
                 self._get_reauth_entry(), data=data
             )
@@ -186,7 +200,17 @@ class RunstenConfigFlow(
     ) -> ConfigFlowResult:
         """Tell why, then sign in with Runsten again, with the same account."""
         if user_input is None:
-            return self.async_show_form(step_id="reauth_oauth")
+            return self.async_show_form(
+                step_id="reauth_charging"
+                if self._get_reauth_entry().options.get("share_sessions")
+                else "reauth_oauth"
+            )
+        return await self.async_step_oauth()
+
+    async def async_step_reauth_charging(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask the current account to consent to completed sessions."""
         return await self.async_step_oauth()
 
     async def async_step_reauth_confirm(
@@ -199,8 +223,16 @@ class RunstenConfigFlow(
             token = user_input[CONF_TOKEN].strip()
             client = await self._async_check(entry.data[CONF_URL], token, errors)
             if client is not None:
+                # A replacement personal token can belong to another account.
+                # Require fresh consent before sending anything to that account.
                 return self.async_update_reload_and_abort(
-                    entry, data_updates={CONF_TOKEN: token, CONF_HOSTED: client.hosted}
+                    entry,
+                    options={
+                        CONF_TRACK_LOCATION: entry.options.get(
+                            CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION
+                        )
+                    },
+                    data_updates={CONF_TOKEN: token, CONF_HOSTED: client.hosted},
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -227,29 +259,63 @@ class RunstenConfigFlow(
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: RunstenConfigEntry) -> OptionsFlow:
-        """Return the options' flow: whether to track the vehicles' position."""
+        """Return the integration options."""
         return RunstenOptionsFlow()
 
 
 class RunstenOptionsFlow(OptionsFlowWithReload):
-    """Whether to publish each vehicle's position as a device tracker; reloads the entry."""
+    """Control position tracking and optional charging reports independently."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show the options."""
+        """Require a dedicated counter, plug signal and destination together."""
+        current = self.config_entry.options
+        fields = {
+            vol.Required(
+                CONF_TRACK_LOCATION,
+                default=current.get(CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION),
+            ): bool,
+            vol.Optional("share_sessions"): bool,
+            vol.Optional("meter"): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="energy")
+            ),
+            vol.Optional("plug"): EntitySelector(
+                EntitySelectorConfig(domain="binary_sensor")
+            ),
+            vol.Optional("place"): str,
+        }
+        errors = {}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            if not user_input.get("share_sessions"):
+                return self.async_create_entry(
+                    data={CONF_TRACK_LOCATION: user_input[CONF_TRACK_LOCATION]}
+                )
+            try:
+                user_input["place"] = str(UUID(user_input.get("place", "").strip()))
+            except ValueError:
+                errors["place"] = "destination"
+            if not user_input.get("meter") or not user_input.get("plug"):
+                errors["base"] = "sensors"
+            elif any(
+                other.entry_id != self.config_entry.entry_id
+                and other.options.get("share_sessions")
+                and any(
+                    other.options.get(k) == user_input[k] for k in ("meter", "plug")
+                )
+                for other in self.hass.config_entries.async_entries(DOMAIN)
+            ):
+                errors["base"] = "duplicate"
+            if not errors:
+                same = all(
+                    current.get(k) == user_input[k] for k in ("place", "meter", "plug")
+                )
+                user_input["instance"] = current["instance"] if same else uuid4().hex
+                return self.async_create_entry(data=user_input)
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        CONF_TRACK_LOCATION,
-                        default=self.config_entry.options.get(
-                            CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION
-                        ),
-                    ): bool,
-                }
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(fields), user_input or current
             ),
+            errors=errors,
         )
