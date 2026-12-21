@@ -573,6 +573,8 @@ async def test_unload_cancels_pending_approval(hass, aioclient_mock):
 
 async def test_pairing_survives_vehicle_outage(hass, aioclient_mock):
 
+    from custom_components.runsten import async_remove_config_entry_device
+
     from .conftest import STATES
 
     mock_hosted(aioclient_mock)
@@ -599,12 +601,20 @@ async def test_pairing_survives_vehicle_outage(hass, aioclient_mock):
             await setup(hass, entry)
             await started.wait()
             assert not entry.runtime_data.last_update_success
+            current = SimpleNamespace(
+                identifiers={("runsten", STATES[0]["vehicle_id"])}
+            )
+            gone = SimpleNamespace(identifiers={("runsten", "gone")})
+            assert not await async_remove_config_entry_device(hass, entry, current)
+            assert not await async_remove_config_entry_device(hass, entry, gone)
             assert not hass.states.async_entity_ids("sensor")
             retry.set()
             await asyncio.sleep(0)
             assert pair.await_count == 2
             assert entry.options["paired"]
             await entry.runtime_data.async_refresh()
+            assert not await async_remove_config_entry_device(hass, entry, current)
+            assert await async_remove_config_entry_device(hass, entry, gone)
             await hass.async_block_till_done()
             assert hass.states.async_entity_ids("sensor")
 

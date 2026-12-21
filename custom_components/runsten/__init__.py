@@ -114,5 +114,7 @@ async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: RunstenConfigEntry, device: DeviceEntry
 ) -> bool:
     """Let the user remove a vehicle's device only once the account no longer has it."""
+    if not entry.runtime_data.inventory_known:
+        return False
     vehicles = entry.runtime_data.data.vehicles
     return not any(d == DOMAIN and i in vehicles for d, i in device.identifiers)
