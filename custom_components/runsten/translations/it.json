@@ -89,11 +89,12 @@
         "data_description": {
           "track_location": "Un device tracker per ogni veicolo, all’ultima posizione nota. Se disattivato, i tracker vengono rimossi.",
           "share_sessions": "Dopo lo scollegamento invia inizio, fine ed energia a Runsten senza cronologia domestica. Disattiva per interrompere ed eliminare gli invii in attesa.",
-          "pairing": "Crea un codice in Impianti di ricarica nelle impostazioni di Runsten e incollalo nelle opzioni dell’integrazione."
+          "pairing": "Usa HTTPS per la connessione a Runsten per condividere le sessioni di ricarica. Crea un codice in Impianti di ricarica nelle impostazioni di Runsten e incollalo nelle opzioni dell’integrazione."
         }
       }
     },
     "error": {
+      "https_required": "Usa HTTPS per la connessione a Runsten per condividere le sessioni di ricarica.",
       "destination": "Crea un codice in Impianti di ricarica nelle impostazioni di Runsten e incollalo nelle opzioni dell’integrazione.",
       "sensors": "Seleziona entrambi i sensori della stessa colonnina.",
       "duplicate": "Un’altra configurazione usa già questo contatore o sensore del cavo."

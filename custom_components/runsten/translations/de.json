@@ -89,11 +89,12 @@
         "data_description": {
           "track_location": "Ein Device-Tracker für jedes Fahrzeug, an seiner letzten bekannten Position. Ausgeschaltet werden die Tracker entfernt.",
           "share_sessions": "Nach dem Abstecken Beginn, Ende und Energie an Runsten senden, ohne Haushaltsverlauf. Ausschalten beendet die Übertragung und löscht ausstehende Daten.",
-          "pairing": "Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein."
+          "pairing": "Verbinde dich über HTTPS mit Runsten, um Ladevorgänge zu teilen. Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein."
         }
       }
     },
     "error": {
+      "https_required": "Verbinde dich über HTTPS mit Runsten, um Ladevorgänge zu teilen.",
       "destination": "Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein.",
       "sensors": "Beide Sensoren derselben Ladestation auswählen.",
       "duplicate": "Dieser Zähler oder Kabelsensor wird bereits verwendet."

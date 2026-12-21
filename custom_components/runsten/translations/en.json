@@ -89,11 +89,12 @@
         "data_description": {
           "track_location": "A device tracker for each vehicle, at its latest known position. Turned off, the trackers are removed.",
           "share_sessions": "Send start, end and energy to Runsten after unplugging. No household history. Turn off to stop sharing and discard pending sessions.",
-          "pairing": "Create a new code in Charger installations in Runsten settings and paste it in the integration options."
+          "pairing": "Use HTTPS for the Runsten connection to share charging sessions. Create a new code in Charger installations in Runsten settings and paste it in the integration options."
         }
       }
     },
     "error": {
+      "https_required": "Use HTTPS for the Runsten connection to share charging sessions.",
       "destination": "Create a new code in Charger installations in Runsten settings and paste it in the integration options.",
       "sensors": "Select both sensors for the same charger.",
       "duplicate": "Another entry already uses this meter or cable sensor."

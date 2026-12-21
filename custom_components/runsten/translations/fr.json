@@ -89,11 +89,12 @@
         "data_description": {
           "track_location": "Un suivi d'appareil par véhicule, à sa dernière position connue. Désactivé, les suivis sont supprimés.",
           "share_sessions": "Après débranchement, transmettre à Runsten le début, la fin et l’énergie, sans historique du foyer. Désactiver pour arrêter et supprimer les envois en attente.",
-          "pairing": "Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration."
+          "pairing": "Utilise HTTPS pour la connexion à Runsten afin de partager les sessions de recharge. Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration."
         }
       }
     },
     "error": {
+      "https_required": "Utilise HTTPS pour la connexion à Runsten afin de partager les sessions de recharge.",
       "destination": "Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration.",
       "sensors": "Sélectionnez les deux capteurs de la même borne.",
       "duplicate": "Une autre configuration utilise déjà ce compteur ou ce capteur de branchement."

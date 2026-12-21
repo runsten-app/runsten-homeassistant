@@ -403,3 +403,165 @@ async def test_revoked_installation_pauses_pending_sessions(hass, aioclient_mock
             "runsten", f"pairing_{entry.entry_id}"
         )
         assert (await storage(hass, entry).async_load())["pending"] == queued["pending"]
+
+
+@pytest.mark.parametrize("refused", [False, True])
+async def test_opt_out_during_pairing(hass, aioclient_mock, refused):
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.runsten.api import RunstenNotFoundError
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**{**OPTS, "paired": False, "pending_secret": "a" * 64})
+    started, release, done = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def pair(*args):
+        started.set()
+        await release.wait()
+        done.set()
+        if refused:
+            raise RunstenNotFoundError
+
+    with patch.object(RunstenClient, "pair_installation", side_effect=pair):
+        entry.add_to_hass(hass)
+        task = hass.async_create_task(hass.config_entries.async_setup(entry.entry_id))
+        async with asyncio.timeout(5):
+            await started.wait()
+            hass.config_entries.async_update_entry(
+                entry, options={"share_sessions": False}
+            )
+            release.set()
+            await done.wait()
+            assert await task
+            await hass.async_block_till_done()
+    assert entry.options == {"share_sessions": False}
+    assert not ir.async_get(hass).async_get_issue(
+        "runsten", f"pairing_{entry.entry_id}"
+    )
+    assert await storage(hass, entry).async_load() is None
+
+
+async def test_legacy_queue_stays_with_its_installation(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    old = "1" * 32
+    entry = hosted_entry(**OPTS)
+    queued = [{"key": "legacy"}]
+    await storage(hass, entry).async_save({"instance": old, "pending": queued})
+    await setup(hass, entry)
+    snapshot = await storage(hass, entry).async_load()
+    assert not snapshot["pending"]
+    assert snapshot["retained"] == {old: queued}
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert (await storage(hass, entry).async_load())["retained"] == {old: queued}
+    hass.config_entries.async_update_entry(entry, options={"share_sessions": False})
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert await storage(hass, entry).async_load() is None
+
+
+async def test_same_installation_recovers_legacy_uuid(hass, aioclient_mock):
+    from uuid import UUID
+
+    mock_hosted(aioclient_mock)
+    instance = OPTS["place"]
+    entry = hosted_entry(**{**OPTS, "instance": instance})
+    queued = [{"key": "original"}]
+    await storage(hass, entry).async_save(
+        {"instance": UUID(instance).hex, "pending": queued}
+    )
+    await setup(hass, entry)
+    snapshot = await storage(hass, entry).async_load()
+    assert snapshot["pending"] == queued and not snapshot["retained"]
+
+
+@pytest.mark.parametrize(
+    "failure,delay",
+    [(RunstenRateLimitedError(125), 125), (RunstenConnectionError(), 60)],
+)
+async def test_pairing_retries_without_blocking_vehicles(
+    hass, aioclient_mock, failure, delay
+):
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.runsten.api import RunstenNotFoundError
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**{**OPTS, "paired": False, "pending_secret": "a" * 64})
+    waiting, retry = asyncio.Event(), asyncio.Event()
+
+    async def pause(seconds):
+        assert seconds == delay
+        waiting.set()
+        await retry.wait()
+
+    with (
+        patch("custom_components.runsten.charging.sleep", side_effect=pause),
+        patch.object(
+            RunstenClient,
+            "pair_installation",
+            side_effect=[failure, RunstenNotFoundError()],
+        ) as pair,
+        patch.object(RunstenClient, "put_session") as put,
+    ):
+        async with asyncio.timeout(5):
+            await setup(hass, entry)
+            await waiting.wait()
+            assert entry.state is ConfigEntryState.LOADED
+            assert hass.states.async_entity_ids("sensor")
+            assert "pending_secret" in entry.options
+            retry.set()
+            await asyncio.sleep(0)
+            assert pair.await_count == 2
+            assert "pending_secret" not in entry.options
+            assert not entry.options["paired"]
+            assert ir.async_get(hass).async_get_issue(
+                "runsten", f"pairing_{entry.entry_id}"
+            )
+            put.assert_not_awaited()
+
+
+async def test_http_cannot_redeem_or_send(hass, aioclient_mock):
+    from homeassistant.const import CONF_URL
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry()
+    await setup(hass, entry)
+    url = "http://example.test"
+    hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_URL: url})
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    values = {k: v for k, v in OPTS.items() if k not in ("instance", "place", "paired")}
+    values.update(
+        track_location=False,
+        pairing=OPTS["place"] + "." + OPTS["place"] + "." + "a" * 64,
+    )
+    result = await hass.config_entries.options.async_configure(flow["flow_id"], values)
+    assert result["errors"] == {"base": "https_required"}
+    assert "pending_secret" not in entry.options
+    token = AsyncMock()
+    client = RunstenClient(async_get_clientsession(hass), url, token, hosted=False)
+    with pytest.raises(RunstenConnectionError, match="HTTPS"):
+        await client.pair_installation("garage", OPTS["place"], "a" * 64)
+    with pytest.raises(RunstenConnectionError, match="HTTPS"):
+        await client.put_session("garage", "key", {})
+    token.assert_not_awaited()
+
+
+async def test_unload_cancels_pending_approval(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**{**OPTS, "paired": False, "pending_secret": "a" * 64})
+    started, cancelled = asyncio.Event(), asyncio.Event()
+
+    async def pair(*args):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    with patch.object(RunstenClient, "pair_installation", side_effect=pair):
+        async with asyncio.timeout(5):
+            await setup(hass, entry)
+            await started.wait()
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            assert cancelled.is_set()
+            assert "pending_secret" in entry.options

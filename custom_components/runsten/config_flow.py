@@ -313,7 +313,9 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                     )
                 except ValueError:
                     errors["pairing"] = "destination"
-            if not user_input.get("meter") or not user_input.get("plug"):
+            if URL(self.config_entry.data[CONF_URL]).scheme != "https":
+                errors = {"base": "https_required"}
+            elif not user_input.get("meter") or not user_input.get("plug"):
                 errors["base"] = "sensors"
             elif any(
                 other.entry_id != self.config_entry.entry_id

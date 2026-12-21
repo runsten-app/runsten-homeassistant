@@ -89,11 +89,12 @@
         "data_description": {
           "track_location": "En enhetssporing for hvert kjøretøy, på siste kjente posisjon. Når det er slått av, fjernes sporingene.",
           "share_sessions": "Send start, slutt og energi til Runsten etter frakobling uten husholdningens historikk. Slå av for å stoppe og slette ventende økter.",
-          "pairing": "Opprett en ny kode under Ladeinstallasjoner i Runsten-innstillingene og lim den inn i integrasjonsalternativene."
+          "pairing": "Koble til Runsten via HTTPS for å dele ladeøkter. Opprett en ny kode under Ladeinstallasjoner i Runsten-innstillingene og lim den inn i integrasjonsalternativene."
         }
       }
     },
     "error": {
+      "https_required": "Koble til Runsten via HTTPS for å dele ladeøkter.",
       "destination": "Opprett en ny kode under Ladeinstallasjoner i Runsten-innstillingene og lim den inn i integrasjonsalternativene.",
       "sensors": "Velg begge sensorene fra samme lader.",
       "duplicate": "Denne måleren eller kabelsensoren er allerede i bruk."

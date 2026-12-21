@@ -54,7 +54,7 @@ address, then paste a token of that instance. The integration reads the instance
 
 ## Optional charging measurements
 
-Use a server that supports charging measurements. In the integration’s options, enable
+Connect to a server that supports charging measurements over HTTPS. HTTP connections can still read vehicle data. In the integration’s options, enable
 **Share completed charging sessions**. Select a cumulative energy sensor (Wh, kWh or MWh)
 and a cable-connected binary sensor from the **same dedicated charger**. Use a signal
 that stays on during pauses. A shared household meter or the sum of two chargers cannot
@@ -62,6 +62,20 @@ identify a session. In Runsten settings, open **Charger installations**, select 
 place and create a code for Home Assistant. Paste it into **Pairing code** within 15 minutes.
 Leave the field blank for an unchanged setup. Each installation needs a separate credential.
 If you replace it, generate a new code on the same installation to keep its history.
+
+If approval times out, Home Assistant retries separately while vehicle entities stay
+available. If the server accepted the code but the reply was lost, replaying it returns
+404. When Home Assistant asks for another code, generate one for the same installation.
+A new code cancels the previous pairing. Home Assistant never assumes approval.
+
+**Upgrading from a place ID.** Before upgrading either side, leave the old integration
+connected until the last completed sessions appear in Runsten. Allow at least a minute
+per queued session after connectivity returns. Back up Home Assistant before upgrading.
+If reports remain, the integration keeps them locally under the original installation
+ID. Only pairing that same ID resumes delivery. A newly assigned ID cannot claim
+those reports, even at the same place. For a legacy installation without a matching
+ID, check the missing totals against the charger and enter them manually in Runsten.
+Turning sharing off or removing the entry clears all retained reports.
 
 Sign in again when prompted and approve measurement writes. For token connections,
 give the token `measurements:write` before enabling sharing. Replacing a personal

@@ -153,6 +153,8 @@ class RunstenClient:
         )
 
     async def _request(self, path: str, reading: dict[str, Any] | None = None) -> Any:
+        if reading is not None and not self._url.startswith("https://"):
+            raise RunstenConnectionError("Charger sharing requires HTTPS")
         token = self._token if isinstance(self._token, str) else await self._token()
         try:
             async with self._session.request(

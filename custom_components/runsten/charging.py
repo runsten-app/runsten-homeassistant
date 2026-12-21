@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
+from asyncio import Lock, sleep
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 import logging
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.const import CONF_URL
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -116,35 +116,82 @@ async def async_start(hass, entry, client):
             translation_key="pairing",
         )
 
-    if secret := opts.get("pending_secret"):
-        try:
-            await client.pair_installation(opts["instance"], opts["place"], secret)
-        except RunstenAuthError:
-            entry.async_start_reauth(hass)
-            return
-        except RunstenNotFoundError:
-            hass.config_entries.async_update_entry(
-                entry, options={k: v for k, v in opts.items() if k != "pending_secret"}
-            )
-            needs_pairing()
-            return
-        except RunstenError as err:
-            raise ConfigEntryNotReady("Could not pair charger") from err
-        hass.config_entries.async_update_entry(
-            entry,
-            options={
-                **{k: v for k, v in opts.items() if k != "pending_secret"},
-                "paired": True,
-            },
-        )
-        opts = entry.options
-    elif not opts.get("paired"):
+    if not entry.data[CONF_URL].startswith("https://"):
         needs_pairing()
         return
+
+    async def pair():
+        # This task belongs to the entry, so unloading cancels both a pending
+        # request and a retry. Options can change before the reload starts.
+        while entry.options is opts:
+            try:
+                await client.pair_installation(
+                    opts["instance"], opts["place"], opts["pending_secret"]
+                )
+            except RunstenAuthError:
+                if entry.options is opts:
+                    entry.async_start_reauth(hass)
+                return
+            except RunstenNotFoundError:
+                paired = False
+            except RunstenError as err:
+                delay = (
+                    err.retry_after
+                    if isinstance(err, RunstenRateLimitedError)
+                    else None
+                )
+                if entry.options is not opts:
+                    return
+                await sleep(max(60, delay or 60))
+                continue
+            else:
+                paired = True
+            if entry.options is not opts:
+                return
+            updated = dict(opts)
+            del updated["pending_secret"]
+            updated["paired"] = paired
+            hass.config_entries.async_update_entry(entry, options=updated)
+            if not paired:
+                needs_pairing()
+                return
+            await _track(hass, entry, client, store, needs_pairing)
+            return
+
+    if opts.get("pending_secret"):
+        entry.async_create_background_task(hass, pair(), "Pair Runsten charger")
+    elif opts.get("paired"):
+        await _track(hass, entry, client, store, needs_pairing)
+    else:
+        needs_pairing()
+
+
+def _queue(data, instance):
+    """Keep unsent reports with their installation across a change of destination."""
+    previous = data.get("instance")
+    retained = data.get("retained", {})
+    if previous and data.get("pending"):
+        retained[previous] = data["pending"]
+    # Older entries wrote UUIDs without hyphens. Only the same UUID may
+    # reclaim a queue. A matching place or sensor alone proves nothing.
+    pending = retained.pop(instance, [])
+    try:
+        legacy = UUID(instance).hex
+    except ValueError:
+        pass
+    else:
+        pending.extend(retained.pop(legacy, []))
+    return {"instance": instance, "pending": pending, "retained": retained}
+
+
+async def _track(hass, entry, client, store, needs_pairing):
+    """Start reporting only after this configuration has been approved."""
+    opts = entry.options
+    saved = await store.async_load() or {}
+    if entry.options is not opts:
+        return
     ir.async_delete_issue(hass, DOMAIN, f"pairing_{entry.entry_id}")
-    data = await store.async_load() or {}
-    if data.get("instance") != opts["instance"]:
-        data = {"instance": opts["instance"]}
+    data = _queue(saved, opts["instance"])
     # A restart may span several connections. Never join them by guesswork.
     plug = hass.states.get(opts["plug"])
     meter = hass.states.get(opts["meter"])
@@ -156,6 +203,7 @@ async def async_start(hass, entry, client):
         snapshot = {
             "instance": opts["instance"],
             "pending": list(data.get("pending", [])),
+            "retained": data["retained"],
         }
         if closing:
             # If HA restarts before the counter settles, retain the known
@@ -165,7 +213,7 @@ async def async_start(hass, entry, client):
             snapshot.pop("ready")
         await store.async_save(snapshot)
 
-    lock = asyncio.Lock()
+    lock = Lock()
     retry_at = None
     sending = False
     stopped = False
@@ -188,7 +236,7 @@ async def async_start(hass, entry, client):
     async def changed(event):
         nonlocal plug, meter, closing
         async with lock:
-            if stopped:
+            if stopped or entry.options is not opts:
                 return
             at = event.time_fired
             cable = event.data["entity_id"] == opts["plug"]
@@ -236,13 +284,14 @@ async def async_start(hass, entry, client):
     async def send(now):
         nonlocal sending, retry_at
         async with lock:
-            if stopped:
+            if stopped or entry.options is not opts:
                 return
             if closing and now >= closing[0] + CLOSING_WINDOW:
                 finish()
                 await persist()
         if (
             stopped
+            or entry.options is not opts
             or sending
             or not data.get("pending")
             or (retry_at and now < retry_at)
@@ -264,11 +313,13 @@ async def async_start(hass, entry, client):
                 },
             )
         except RunstenAuthError:
-            if not stopped:
+            if not stopped and entry.options is opts:
                 entry.async_start_reauth(hass)
         except RunstenNotFoundError:
-            if not stopped:
+            if not stopped and entry.options is opts:
                 await stop()
+                if entry.options is not opts:
+                    return
                 hass.config_entries.async_update_entry(
                     entry, options={**opts, "paired": False}
                 )
@@ -280,7 +331,7 @@ async def async_start(hass, entry, client):
             retry_at = dt_util.utcnow() + timedelta(minutes=5)
         else:
             async with lock:
-                if not stopped:
+                if not stopped and entry.options is opts:
                     data["pending"].pop(0)
                     await persist()
         finally:

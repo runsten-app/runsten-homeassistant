@@ -89,11 +89,12 @@
         "data_description": {
           "track_location": "Een apparaattracker per voertuig, op de laatst bekende positie. Uitgeschakeld worden de trackers verwijderd.",
           "share_sessions": "Stuur na het loskoppelen begin, einde en energie naar Runsten zonder huishoudgeschiedenis. Schakel uit om te stoppen en wachtende sessies te wissen.",
-          "pairing": "Maak een code bij Laadinstallaties in de instellingen van Runsten en plak deze in de integratieopties."
+          "pairing": "Maak via HTTPS verbinding met Runsten om laadsessies te delen. Maak een code bij Laadinstallaties in de instellingen van Runsten en plak deze in de integratieopties."
         }
       }
     },
     "error": {
+      "https_required": "Maak via HTTPS verbinding met Runsten om laadsessies te delen.",
       "destination": "Maak een code bij Laadinstallaties in de instellingen van Runsten en plak deze in de integratieopties.",
       "sensors": "Selecteer beide sensoren van dezelfde laadpaal.",
       "duplicate": "Deze meter of kabelsensor is al in gebruik."

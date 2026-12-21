@@ -89,11 +89,12 @@
         "data_description": {
           "track_location": "En enhetsspårare per fordon, på dess senast kända position. Avstängt tas spårarna bort.",
           "share_sessions": "Skicka start, slut och energi till Runsten efter urkoppling utan hushållets historik. Stäng av för att sluta och radera väntande laddningar.",
-          "pairing": "Skapa en ny kod under Laddinstallationer i Runstens inställningar och klistra in den i integrationsalternativen."
+          "pairing": "Anslut till Runsten via HTTPS för att dela laddsessioner. Skapa en ny kod under Laddinstallationer i Runstens inställningar och klistra in den i integrationsalternativen."
         }
       }
     },
     "error": {
+      "https_required": "Anslut till Runsten via HTTPS för att dela laddsessioner.",
       "destination": "Skapa en ny kod under Laddinstallationer i Runstens inställningar och klistra in den i integrationsalternativen.",
       "sensors": "Välj båda sensorerna från samma laddare.",
       "duplicate": "Den här mätaren eller kabelsensorn används redan."
