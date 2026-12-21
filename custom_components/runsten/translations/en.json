@@ -233,6 +233,10 @@
       "title": "Runsten Free reads your vehicles every {minutes} minutes",
       "description": "Your Runsten account is on Free: its vehicles are read every {minutes} minutes, so their values change here only that often, and an automation may run late. Plus reads them in real time, every minute while driving or charging.\n\nYou can ignore this message: the integration works the same."
     },
+    "rejected": {
+      "title": "Runsten could not accept a charging report",
+      "description": "Home Assistant kept the report. Other sessions can still be sent. Check the meter and its unit. Reload the integration with the original installation to retry."
+    },
     "pairing": {
       "title": "Pairing code · Runsten",
       "description": "Create a new code in Charger installations in Runsten settings and paste it in the integration options."

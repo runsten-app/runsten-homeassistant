@@ -233,6 +233,10 @@
       "title": "Runsten Gratuit lit vos véhicules toutes les {minutes} minutes",
       "description": "Votre compte Runsten est en Gratuit : ses véhicules sont lus toutes les {minutes} minutes, leurs valeurs ne changent donc ici qu'à ce rythme, et une automatisation peut se déclencher en retard. Plus les lit en temps réel, chaque minute en trajet ou en charge.\n\nVous pouvez ignorer ce message : l'intégration fonctionne de la même façon."
     },
+    "rejected": {
+      "title": "Runsten a refusé un relevé de charge",
+      "description": "Home Assistant a conservé le relevé. Les autres sessions peuvent toujours être envoyées. Vérifiez le compteur et son unité. Pour réessayer, rechargez l’intégration avec l’installation d’origine."
+    },
     "pairing": {
       "title": "Code d’association · Runsten",
       "description": "Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration."

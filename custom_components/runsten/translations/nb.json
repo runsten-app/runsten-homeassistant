@@ -233,6 +233,10 @@
       "title": "Runsten Free leser kjøretøyene dine hvert {minutes}. minutt",
       "description": "Runsten-kontoen din har Free: kjøretøyene leses hvert {minutes}. minutt, så verdiene endres bare så ofte her, og en automasjon kan kjøre for sent. Plus leser dem i sanntid, hvert minutt under kjøring eller lading.\n\nDu kan se bort fra denne meldingen: integrasjonen fungerer på samme måte."
     },
+    "rejected": {
+      "title": "Runsten avviste en laderapport",
+      "description": "Home Assistant har lagret rapporten. Andre ladeøkter kan fortsatt sendes. Sjekk måleren og enheten. Last inn integrasjonen på nytt med den opprinnelige installasjonen for å prøve igjen."
+    },
     "pairing": {
       "title": "Paringskode · Runsten",
       "description": "Opprett en ny kode under Ladeinstallasjoner i Runsten-innstillingene og lim den inn i integrasjonsalternativene."

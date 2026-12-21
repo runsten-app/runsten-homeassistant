@@ -233,6 +233,10 @@
       "title": "Runsten Free lee sus vehículos cada {minutes} minutos",
       "description": "Su cuenta de Runsten está en Free: sus vehículos se leen cada {minutes} minutos, por lo que sus valores solo cambian aquí con esa frecuencia y una automatización puede ejecutarse con retraso. Plus los lee en tiempo real, cada minuto durante la conducción o la carga.\n\nPuede ignorar este mensaje: la integración funciona igual."
     },
+    "rejected": {
+      "title": "Runsten ha rechazado un informe de carga",
+      "description": "Home Assistant ha guardado el informe. Las demás sesiones se pueden seguir enviando. Compruebe el contador y su unidad. Para volver a intentarlo, recargue la integración con la instalación original."
+    },
     "pairing": {
       "title": "Código de vinculación · Runsten",
       "description": "Crea un código en Instalaciones de carga en los ajustes de Runsten y pégalo en las opciones de la integración."

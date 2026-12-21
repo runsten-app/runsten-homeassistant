@@ -35,6 +35,10 @@ class RunstenError(Exception):
     """Runsten did not answer as expected."""
 
 
+class RunstenInvalidSessionError(RunstenError):
+    """Validation failed for this report, independently of other sessions."""
+
+
 class RunstenConnectionError(RunstenError):
     """Runsten could not be reached, or failed."""
 
@@ -149,10 +153,18 @@ class RunstenClient:
         """Replace one completed session at a stable, installation-local key."""
         source = "" if self.hosted else "ha/"
         await self._request(
-            f"{self._prefix}charging-measurements/{source}{instance}/{key}", reading
+            f"{self._prefix}charging-measurements/{source}{instance}/{key}",
+            reading,
+            session_report=True,
         )
 
-    async def _request(self, path: str, reading: dict[str, Any] | None = None) -> Any:
+    async def _request(
+        self,
+        path: str,
+        reading: dict[str, Any] | None = None,
+        *,
+        session_report: bool = False,
+    ) -> Any:
         if reading is not None and not self._url.startswith("https://"):
             raise RunstenConnectionError("Charger sharing requires HTTPS")
         token = self._token if isinstance(self._token, str) else await self._token()
@@ -170,23 +182,22 @@ class RunstenClient:
             ) as resp:
                 if resp.status == 401 or (reading is not None and resp.status == 403):
                     raise RunstenAuthError
+                if session_report and resp.status == 422:
+                    raise RunstenInvalidSessionError
+                if (
+                    session_report
+                    and resp.status == 400
+                    and await _error_code(resp) == "invalid_body"
+                ):
+                    raise RunstenInvalidSessionError
                 if resp.status == 404:
-                    if reading is not None:
-                        # Only an explicit refusal can discard a pairing code or
-                        # pause uploads. Older servers and proxies may return
-                        # an indistinguishable 404 for an unavailable route.
-                        try:
-                            problem = await resp.json()
-                        except (aiohttp.ContentTypeError, ValueError):
-                            problem = None
-                        error = (
-                            problem.get("error") if isinstance(problem, dict) else None
-                        )
-                        if (
-                            not isinstance(error, dict)
-                            or error.get("code") != "charger_rejected"
-                        ):
-                            raise RunstenConnectionError("Charger endpoint unavailable")
+                    # An older server or proxy can return a generic 404. Only
+                    # explicit refusal can discard a code or pause uploads.
+                    if (
+                        reading is not None
+                        and await _error_code(resp) != "charger_rejected"
+                    ):
+                        raise RunstenConnectionError("Charger endpoint unavailable")
                     raise RunstenNotFoundError(path)
                 if resp.status == 429:
                     raise RunstenRateLimitedError(_retry_after(resp))
@@ -200,6 +211,16 @@ class RunstenClient:
                     raise RunstenConnectionError(f"not JSON on {path}") from err
         except (aiohttp.ClientError, TimeoutError) as err:
             raise RunstenConnectionError(str(err) or type(err).__name__) from err
+
+
+async def _error_code(resp: aiohttp.ClientResponse) -> str | None:
+    try:
+        problem = await resp.json()
+    except (aiohttp.ContentTypeError, ValueError):
+        return None
+    error = problem.get("error") if isinstance(problem, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
+    return code if isinstance(code, str) else None
 
 
 def _retry_after(resp: aiohttp.ClientResponse) -> float | None:

@@ -233,6 +233,10 @@
       "title": "Runsten Free leest uw voertuigen elke {minutes} minuten uit",
       "description": "Uw Runsten-account heeft Free: de voertuigen worden elke {minutes} minuten uitgelezen, dus hun waarden veranderen hier maar zo vaak, en een automatisering kan te laat uitvoeren. Plus leest ze in realtime uit, elke minuut tijdens het rijden of laden.\n\nU kunt dit bericht negeren: de integratie werkt hetzelfde."
     },
+    "rejected": {
+      "title": "Runsten heeft een laadrapport geweigerd",
+      "description": "Home Assistant heeft het rapport bewaard. Andere sessies kunnen nog steeds worden verzonden. Controleer de meter en de eenheid. Laad de integratie opnieuw met de oorspronkelijke installatie om het nogmaals te proberen."
+    },
     "pairing": {
       "title": "Koppelcode · Runsten",
       "description": "Maak een code bij Laadinstallaties in de instellingen van Runsten en plak deze in de integratieopties."

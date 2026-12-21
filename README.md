@@ -104,6 +104,13 @@ queue. Revoke the grant under Connected apps or the token under API access in Ru
 Home Assistant sends the plug-in and unplug times, charger energy in kWh, resolution,
 coverage, place and stable identifiers. Runsten matches the vehicle. No live readings,
 household history or charger commands are sent. Completed reports retry after outages.
+
+If Runsten rejects an individual report as invalid, Home Assistant keeps it locally
+and shows a warning in **Settings → Repairs**. Other reports continue at the usual
+pace. Check the meter, its unit and the server version. Reload the integration with
+the original installation to retry saved reports once, after new reports. The
+original values stay unchanged. Disabling sharing deletes all saved reports,
+including rejected ones.
 After unplugging, the first minute allows final meter readings to arrive. During
 the next minute, a changed or invalid reading marks the frozen total partial.
 Reconnecting ends this check early. Later readings cannot revise a finished session.
