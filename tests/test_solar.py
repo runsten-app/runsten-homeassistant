@@ -1,7 +1,7 @@
 """Local estimation and delivery through the regular charging queue."""
 
 from datetime import timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from unittest.mock import AsyncMock, Mock, patch
 
 from homeassistant.util import dt as dt_util
@@ -123,13 +123,16 @@ async def test_delivery(hass, aioclient_mock, disable):
         def leaves(value):
             if isinstance(value, dict):
                 for key, child in value.items():
-                    yield key
+                    yield from leaves(key)
                     yield from leaves(child)
             elif isinstance(value, list):
                 for child in value:
                     yield from leaves(child)
             else:
-                yield str(value)
+                try:
+                    yield Decimal(str(value))
+                except InvalidOperation:
+                    yield str(value)
 
         for payload in (saved, report):
             assert not set(leaves(payload)).intersection(
@@ -139,16 +142,16 @@ async def test_delivery(hass, aioclient_mock, disable):
                     "sensor.bought",
                     "sensor.sold",
                     "sensor.meter",
-                    "42000",
-                    "42060",
-                    "1000",
-                    "1200",
-                    "7000",
-                    "42",
-                    "42.06",
-                    "7",
-                    "1",
-                    "1.2",
+                    42000,
+                    42060,
+                    1000,
+                    1200,
+                    7000,
+                    42,
+                    Decimal("42.06"),
+                    7,
+                    1,
+                    Decimal("1.2"),
                 }
             )
         initial = put.call_args
