@@ -45,8 +45,8 @@
         "description": "Runsten ne laisse plus Home Assistant lire ce compte : il a été déconnecté dans Runsten, sous Réglages, Applications connectées, ou n'a pas servi depuis 30 jours. Reconnectez-vous avec le même compte."
       },
       "reauth_charging": {
-        "title": "Partager les recharges terminées",
-        "description": "Reconnectez-vous pour autoriser Home Assistant à transmettre les recharges terminées."
+        "title": "Partager les données de recharge",
+        "description": "Reconnectez-vous pour autoriser Home Assistant à envoyer les données choisies, comme les sessions terminées ou la puissance de la borne en direct."
       }
     },
     "error": {
@@ -100,7 +100,7 @@
           "share_sessions": "Après débranchement, transmettre à Runsten le début, la fin et l’énergie, sans historique du foyer. Désactiver pour arrêter et supprimer les envois en attente.",
           "pairing": "Utilise HTTPS pour la connexion à Runsten afin de partager les sessions de recharge. Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration.",
           "estimate_solar": "À activer uniquement avec une seule borne, des panneaux solaires, sans batterie domestique ni autre production. Après débranchement, seuls les kWh estimés du réseau et du solaire complètent le relevé. Les mesures de la maison restent ici.",
-          "live_solar": "Pour une seule borne avec panneaux solaires, sans stockage ni autre production. Sélectionnez deux capteurs distincts en W ou kW, sans valeurs négatives. Seule la répartition de la borne est partagée."
+          "live_solar": "Pour une seule borne avec panneaux solaires, sans stockage ni autre production. Sélectionnez deux capteurs distincts en W ou kW, sans valeurs négatives. Quand la part solaire estimée est positive, Runsten peut déduire la puissance soutirée au réseau par toute la maison."
         }
       }
     },

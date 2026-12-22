@@ -45,8 +45,8 @@
         "description": "Runsten ya no permite que Home Assistant lea esta cuenta: se desconectó en Runsten, en Configuración, Aplicaciones conectadas, o no se ha usado en 30 días. Vuelva a iniciar sesión con la misma cuenta."
       },
       "reauth_charging": {
-        "title": "Compartir cargas finalizadas",
-        "description": "Vuelve a iniciar sesión para permitir que Home Assistant envíe cargas finalizadas."
+        "title": "Compartir datos de carga",
+        "description": "Vuelve a iniciar sesión para que Home Assistant pueda enviar los datos elegidos, como las sesiones finalizadas o la potencia de carga en directo."
       }
     },
     "error": {
@@ -100,7 +100,7 @@
           "share_sessions": "Al desconectar, enviar inicio, fin y energía a Runsten sin historial del hogar. Desactivar para detener y borrar los envíos pendientes.",
           "pairing": "Usa HTTPS para conectarte a Runsten y compartir sesiones de carga. Crea un código en Instalaciones de carga en los ajustes de Runsten y pégalo en las opciones de la integración.",
           "estimate_solar": "Activa esta opción solo si tienes un cargador y paneles solares, sin batería doméstica ni otros generadores. Al desconectar se envían los kWh estimados de la red y del sol. Las lecturas de la vivienda se quedan aquí.",
-          "live_solar": "Solo para un cargador con paneles solares, sin almacenamiento ni otros generadores. Elige dos sensores distintos en W o kW sin valores negativos. Solo se comparte el reparto del cargador."
+          "live_solar": "Solo para un cargador con paneles solares, sin almacenamiento ni otros generadores. Elige dos sensores distintos en W o kW sin valores negativos. Si la parte solar estimada es positiva, Runsten puede deducir de los valores compartidos la potencia que toda la vivienda toma de la red."
         }
       }
     },

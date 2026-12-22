@@ -45,8 +45,8 @@
         "description": "Runsten låter inte längre Home Assistant läsa det här kontot: det kopplades från i Runsten, under Inställningar, Anslutna appar, eller har inte använts på 30 dagar. Logga in igen med samma konto."
       },
       "reauth_charging": {
-        "title": "Dela avslutade laddningar",
-        "description": "Logga in igen för att låta Home Assistant skicka avslutade laddningar."
+        "title": "Dela laddningsdata",
+        "description": "Logga in igen för att låta Home Assistant skicka de uppgifter du har valt, som avslutade laddningar eller aktuell laddeffekt."
       }
     },
     "error": {
@@ -100,7 +100,7 @@
           "share_sessions": "Skicka start, slut och energi till Runsten efter urkoppling utan hushållets historik. Stäng av för att sluta och radera väntande laddningar.",
           "pairing": "Anslut till Runsten via HTTPS för att dela laddsessioner. Skapa en ny kod under Laddinstallationer i Runstens inställningar och klistra in den i integrationsalternativen.",
           "estimate_solar": "Aktivera bara med en laddbox och solpaneler, utan hembatteri eller annan elproduktion. När kabeln kopplas ur skickas uppskattade kWh från nätet och solen. Hushållets mätvärden stannar här.",
-          "live_solar": "Endast för en laddare med solceller utan lagring eller annan produktion. Välj två separata sensorer i W eller kW utan negativa värden. Bara fördelningen för laddaren delas."
+          "live_solar": "Endast för en laddare med solceller utan lagring eller annan produktion. Välj två separata sensorer i W eller kW utan negativa värden. När den uppskattade solandelen är positiv kan Runsten räkna ut hela hushållets effektuttag från elnätet utifrån de delade värdena."
         }
       }
     },

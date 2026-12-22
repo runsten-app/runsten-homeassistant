@@ -129,7 +129,7 @@ While plugged in, the integration checks once per minute for a fresh report. A s
 
 For one dedicated charger with solar panels, no battery storage and no other generation, enable **Estimate live solar power**. Select separate non-negative import and export power sensors for the whole property, including the charger, in W or kW. Each sensor must confirm even an unchanged value. A single signed power sensor is insufficient.
 
-The three timestamps must fall within ten seconds of each other and be less than 90 seconds old. Home Assistant reserves solar production for the house first. For example, with 7.4 kW charging and 3.2 kW imported, the charger gets an estimated 4.2 kW of solar power. Only that allocation and its timestamp accompany the charger reading. Missing data, negative power or simultaneous import and export leave the split unknown. This setting is independent of the cumulative meters for completed sessions.
+The three timestamps must fall within ten seconds of each other and be less than 90 seconds old. Home Assistant reserves solar production for the house first. For example, with 7.4 kW charging and 3.2 kW imported, the charger gets an estimated 4.2 kW of solar power. The allocation and its timestamp accompany the charger reading. When the solar estimate is positive, subtracting it from the charger power reveals the whole property’s grid import at that time. Missing data, negative power or simultaneous import and export leave the split unknown. This setting is independent of the cumulative meters for completed sessions.
 
 Disable live sharing to stop these updates without interrupting completed sessions. A previously received sample can remain visible with its timestamp.
 

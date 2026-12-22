@@ -45,8 +45,8 @@
         "description": "Runsten laat Home Assistant dit account niet meer lezen: de verbinding is verbroken in Runsten, onder Instellingen, Gekoppelde apps, of 30 dagen niet gebruikt. Meld u opnieuw aan met hetzelfde account."
       },
       "reauth_charging": {
-        "title": "Voltooide laadsessies delen",
-        "description": "Meld je opnieuw aan om Home Assistant voltooide laadsessies te laten verzenden."
+        "title": "Laadgegevens delen",
+        "description": "Meld je opnieuw aan om Home Assistant de gekozen gegevens te laten verzenden, zoals voltooide laadsessies of het actuele laadvermogen."
       }
     },
     "error": {
@@ -100,7 +100,7 @@
           "share_sessions": "Stuur na het loskoppelen begin, einde en energie naar Runsten zonder huishoudgeschiedenis. Schakel uit om te stoppen en wachtende sessies te wissen.",
           "pairing": "Maak via HTTPS verbinding met Runsten om laadsessies te delen. Maak een code bij Laadinstallaties in de instellingen van Runsten en plak deze in de integratieopties.",
           "estimate_solar": "Schakel dit alleen in bij één laadpaal en zonnepanelen, zonder thuisbatterij of andere opwekking. Na het loskoppelen worden de geschatte kWh uit het net en van de zon gedeeld. De meterstanden van je woning blijven hier.",
-          "live_solar": "Alleen voor één laadpaal met zonnepanelen zonder opslag of andere opwekking. Kies twee aparte sensoren in W of kW zonder negatieve waarden. Alleen de verdeling voor de laadpaal wordt gedeeld."
+          "live_solar": "Alleen voor één laadpaal met zonnepanelen zonder opslag of andere opwekking. Kies twee aparte sensoren in W of kW zonder negatieve waarden. Bij een positief geschat aandeel zonne-energie kan Runsten uit de gedeelde waarden de netafname van de hele woning afleiden."
         }
       }
     },

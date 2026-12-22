@@ -45,8 +45,8 @@
         "description": "Runsten erlaubt Home Assistant nicht mehr, dieses Konto zu lesen: Es wurde in Runsten unter Einstellungen, Verbundene Apps getrennt oder 30 Tage lang nicht verwendet. Melden Sie sich erneut mit demselben Konto an."
       },
       "reauth_charging": {
-        "title": "Abgeschlossene Ladevorgänge teilen",
-        "description": "Erneut anmelden, damit Home Assistant abgeschlossene Ladevorgänge senden darf."
+        "title": "Ladedaten teilen",
+        "description": "Erneut anmelden, damit Home Assistant die ausgewählten Daten wie abgeschlossene Ladevorgänge oder die aktuelle Ladeleistung senden darf."
       }
     },
     "error": {
@@ -100,7 +100,7 @@
           "share_sessions": "Nach dem Abstecken Beginn, Ende und Energie an Runsten senden, ohne Haushaltsverlauf. Ausschalten beendet die Übertragung und löscht ausstehende Daten.",
           "pairing": "Verbinde dich über HTTPS mit Runsten, um Ladevorgänge zu teilen. Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein.",
           "estimate_solar": "Nur bei einer Wallbox und einer Solaranlage ohne Hausspeicher oder weitere Stromerzeuger aktivieren. Nach dem Abstecken werden die geschätzten kWh aus Netz und Sonne übertragen. Die Hausmesswerte bleiben lokal.",
-          "live_solar": "Nur für eine Ladestation mit Solaranlage ohne Speicher oder weitere Erzeuger. Zwei getrennte Sensoren in W oder kW ohne negative Werte wählen. Nur die Aufteilung für die Ladestation wird geteilt."
+          "live_solar": "Nur für eine Ladestation mit Solaranlage ohne Speicher oder weitere Erzeuger. Zwei getrennte Sensoren in W oder kW ohne negative Werte wählen. Bei einem positiven geschätzten Solaranteil kann Runsten aus den geteilten Werten den Netzbezug des gesamten Haushalts ableiten."
         }
       }
     },
