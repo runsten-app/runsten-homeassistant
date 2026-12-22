@@ -25,7 +25,7 @@ from .api import (
     RunstenNotFoundError,
     RunstenRateLimitedError,
 )
-from .const import DOMAIN
+from .const import CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION, DOMAIN
 from .solar import MAX_SKEW, Solar
 
 _LOGGER = logging.getLogger(__name__)
@@ -201,6 +201,28 @@ def _queue(data, instance):
     return {"instance": instance, "pending": pending, "retained": retained}
 
 
+def session_options(opts):
+    """Options that require replacing the session tracker when changed."""
+    return (
+        opts.get(CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION),
+        bool(opts.get("share_sessions")),
+        bool(opts.get("estimate_solar")),
+        *(
+            opts.get(k)
+            for k in (
+                "meter",
+                "plug",
+                "grid_import",
+                "grid_export",
+                "instance",
+                "place",
+                "paired",
+                "pending_secret",
+            )
+        ),
+    )
+
+
 async def _track(hass, entry, client, store, needs_pairing):
     """Start reporting only after this configuration has been approved."""
     opts = entry.options
@@ -208,8 +230,12 @@ async def _track(hass, entry, client, store, needs_pairing):
     if entry.options is not opts:
         return
     ir.async_delete_issue(hass, DOMAIN, f"pairing_{entry.entry_id}")
-    if opts.get("share_power"):
-        track_power(hass, entry, client)
+    baseline = session_options(opts)
+
+    def current():
+        return entry.options is opts or session_options(entry.options) == baseline
+
+    track_power(hass, entry, client, current, needs_pairing)
     if not opts.get("share_sessions"):
         return
     data = _queue(saved, opts["instance"])
@@ -324,7 +350,7 @@ async def _track(hass, entry, client, store, needs_pairing):
     async def changed(event):
         nonlocal plug, meter, closing, solar
         async with lock:
-            if stopped or entry.options is not opts:
+            if stopped or not current():
                 return
             at = event.time_fired
             if event.data["entity_id"] in grid:
@@ -392,14 +418,14 @@ async def _track(hass, entry, client, store, needs_pairing):
     async def send(now):
         nonlocal sending, retry_at
         async with lock:
-            if stopped or entry.options is not opts:
+            if stopped or not current():
                 return
             if closing and now >= closing[0] + FINALIZE_AFTER:
                 finish()
                 await persist()
         if (
             stopped
-            or entry.options is not opts
+            or not current()
             or sending
             or not data.get("pending")
             or (retry_at and now < retry_at)
@@ -419,27 +445,27 @@ async def _track(hass, entry, client, store, needs_pairing):
                     "charger": opts["instance"],
                     "method": "counter_delta",
                 },
-                can_send=lambda: not stopped and entry.options is opts,
+                can_send=lambda: not stopped and current(),
             )
         except RunstenAuthError:
-            if not stopped and entry.options is opts:
+            if not stopped and current():
                 entry.async_start_reauth(hass)
         except RunstenNotFoundError:
-            if not stopped and entry.options is opts:
+            if not stopped and current():
                 await stop()
-                if entry.options is not opts:
+                if not current():
                     return
                 hass.config_entries.async_update_entry(
-                    entry, options={**opts, "paired": False}
+                    entry, options={**entry.options, "paired": False}
                 )
                 needs_pairing()
         except RunstenInvalidSessionError:
             async with lock:
-                if not stopped and entry.options is opts:
+                if not stopped and current():
                     deferred.append(data["pending"].pop(0))
                     rejected[key] = data["instance"]
                     await persist()
-                    if not stopped and entry.options is opts:
+                    if not stopped and current():
                         update_warning()
         except RunstenRateLimitedError as err:
             retry_at = dt_util.utcnow() + timedelta(seconds=err.retry_after or 60)
@@ -448,11 +474,11 @@ async def _track(hass, entry, client, store, needs_pairing):
             retry_at = dt_util.utcnow() + timedelta(minutes=5)
         else:
             async with lock:
-                if not stopped and entry.options is opts:
+                if not stopped and current():
                     data["pending"].pop(0)
                     rejected.pop(key, None)
                     await persist()
-                    if not stopped and entry.options is opts:
+                    if not stopped and current():
                         update_warning()
         finally:
             sending = False
@@ -524,9 +550,8 @@ def live_sample(hass, opts, now):
     return reading
 
 
-def track_power(hass, entry, client):
+def track_power(hass, entry, client, current, needs_pairing):
     """Keep live updates separate from session storage, retries and solar data."""
-    opts = entry.options
     stopped = sending = False
     retry_at = None
 
@@ -534,16 +559,19 @@ def track_power(hass, entry, client):
         nonlocal stopped
         stopped = True
 
-    def enabled():
+    def enabled(opts):
         return (
             not stopped
+            and current()
             and entry.options is opts
+            and opts.get("share_power")
             and hass.states.is_state(opts["plug"], "on")
         )
 
     async def send(now):
         nonlocal sending, retry_at
-        if sending or not enabled() or (retry_at and now < retry_at):
+        opts = entry.options
+        if sending or not enabled(opts) or (retry_at and now < retry_at):
             return
         reading = live_sample(hass, opts, now)
         if not reading:
@@ -554,15 +582,24 @@ def track_power(hass, entry, client):
                 opts["instance"],
                 {**reading, "vehicle": opts["power_vehicle"]},
                 can_send=lambda: (
-                    enabled() and live_sample(hass, opts, dt_util.utcnow()) == reading
+                    enabled(opts)
+                    and live_sample(hass, opts, dt_util.utcnow()) == reading
                 ),
             )
         except RunstenRateLimitedError as err:
             retry_at = dt_util.utcnow() + timedelta(seconds=err.retry_after or 60)
         except RunstenAuthError:
-            if enabled():
+            if enabled(opts):
                 stop()
                 entry.async_start_reauth(hass)
+        except RunstenNotFoundError:
+            # Only an explicit charger_rejected invalidates the pairing.
+            if not stopped and entry.options is opts:
+                stop()
+                hass.config_entries.async_update_entry(
+                    entry, options={**opts, "paired": False}
+                )
+                needs_pairing()
         except RunstenError:
             # No matching charge or temporary outage. Never replay a sample.
             pass

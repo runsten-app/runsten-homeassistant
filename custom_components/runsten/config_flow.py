@@ -49,6 +49,7 @@ from .api import (
     RunstenError,
     async_detect,
 )
+from .charging import session_options
 from .const import (
     CONF_HOSTED,
     CONF_TRACK_LOCATION,
@@ -283,6 +284,9 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
         current = self.config_entry.options
         runtime = getattr(self.config_entry, "runtime_data", None)
         labels = runtime.data.labels if runtime and runtime.data else {}
+        choices = dict(labels)
+        if saved := current.get("power_vehicle"):
+            choices.setdefault(saved, self.config_entry.title)
         fields = {
             vol.Required(
                 CONF_TRACK_LOCATION,
@@ -303,7 +307,7 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
             vol.Optional("power_vehicle"): SelectSelector(
                 SelectSelectorConfig(
                     options=[
-                        {"value": key, "label": name} for key, name in labels.items()
+                        {"value": key, "label": name} for key, name in choices.items()
                     ]
                 )
             ),
@@ -331,10 +335,9 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                     data={CONF_TRACK_LOCATION: user_input[CONF_TRACK_LOCATION]}
                 )
             if user_input.get("share_power"):
-                if (
-                    not user_input.get("power")
-                    or user_input.get("power_vehicle") not in labels
-                ):
+                if not user_input.get("power") or user_input.get(
+                    "power_vehicle"
+                ) not in (labels or choices):
                     errors["share_power"] = "power_sensors"
             else:
                 user_input.pop("power", None)
@@ -351,6 +354,7 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 user_input.pop("export_power", None)
             if not user_input.get("share_sessions"):
                 user_input.pop("estimate_solar", None)
+                user_input.pop("meter", None)
             if user_input.get("estimate_solar"):
                 counters = [
                     user_input.get(k) for k in ("meter", "grid_import", "grid_export")
@@ -382,8 +386,14 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 and retry[:2] == (user_input.get("meter", ""), user_input.get("plug"))
             ):
                 code = retry[2]
-            same = current.get("paired") and all(
-                current.get(k) == user_input.get(k) for k in ("meter", "plug")
+            same = (
+                current.get("paired")
+                and current.get("plug") == user_input.get("plug")
+                and (
+                    not user_input.get("share_sessions")
+                    or not current.get("share_sessions")
+                    or current.get("meter") == user_input.get("meter")
+                )
             )
             if not code and same:
                 user_input.update(
@@ -416,13 +426,28 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                     or other.options.get("share_power")
                 )
                 and any(
-                    user_input.get(k) and other.options.get(k) == user_input[k]
-                    for k in ("meter", "plug", "power")
+                    user_input.get(k)
+                    and other.options.get(k) == user_input[k]
+                    and (k == "plug" or other.options.get(mode))
+                    for k, mode in (
+                        ("meter", "share_sessions"),
+                        ("plug", None),
+                        ("power", "share_power"),
+                    )
                 )
                 for other in self.hass.config_entries.async_entries(DOMAIN)
             ):
                 errors["base"] = "duplicate"
             if not errors:
+                # The running tracker reads live options on each tick. Reloading
+                # would discard the current cable cycle before unplugging.
+                if (
+                    runtime
+                    and runtime.stop_charging
+                    and current.get("paired")
+                    and session_options(current) == session_options(user_input)
+                ):
+                    self.automatic_reload = False
                 return self.async_create_entry(data=user_input)
             if (
                 errors

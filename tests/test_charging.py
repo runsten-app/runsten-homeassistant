@@ -1125,3 +1125,111 @@ async def test_live_solar_options(hass, aioclient_mock):
     await hass.async_block_till_done()
     assert entry.options["paired"] and entry.options["share_power"]
     assert "import_power" not in entry.options and "export_power" not in entry.options
+
+
+async def test_live_rejection_stops_until_repaired(hass, aioclient_mock):
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.runsten.api import RunstenNotFoundError
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(
+        **OPTS, share_power=True, power="sensor.power", power_vehicle="car"
+    )
+    callbacks = []
+    with (
+        patch(
+            "custom_components.runsten.charging.async_track_time_interval",
+            side_effect=lambda _, cb, period: callbacks.append(cb) or (lambda: None),
+        ),
+        patch.object(
+            RunstenClient, "put_power", side_effect=RunstenNotFoundError("unpaired")
+        ) as put,
+    ):
+        await setup(hass, entry)
+        hass.states.async_set(OPTS["plug"], "on")
+        hass.states.async_set(
+            "sensor.power",
+            "3200",
+            {"device_class": "power", "unit_of_measurement": "W"},
+        )
+        await callbacks[0](dt_util.utcnow())
+        await callbacks[0](dt_util.utcnow())
+        assert put.await_count == 1
+        assert not entry.options["paired"]
+        assert ir.async_get(hass).async_get_issue(
+            "runsten", f"pairing_{entry.entry_id}"
+        )
+
+
+async def test_live_only_edit_preserves_cable_cycle(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS, track_location=False)
+    hass.states.async_set(OPTS["plug"], "off")
+    hass.states.async_set(OPTS["meter"], "100", {"unit_of_measurement": "kWh"})
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    hass.states.async_set(OPTS["plug"], "on")
+    await hass.async_block_till_done()
+    values = dict(
+        share_sessions=True,
+        track_location=False,
+        meter=OPTS["meter"],
+        plug=OPTS["plug"],
+        power="sensor.power",
+        power_vehicle=next(iter(coordinator.data.labels)),
+    )
+    for enabled in (True, False):
+        flow = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {**values, "share_power": enabled}
+        )
+        assert result["type"] == "create_entry"
+        await hass.async_block_till_done()
+        assert entry.runtime_data is coordinator
+    hass.states.async_set(OPTS["meter"], "102", {"unit_of_measurement": "kWh"})
+    hass.states.async_set(OPTS["plug"], "off")
+    await hass.async_block_till_done()
+    assert (await storage(hass, entry).async_load())["pending"][0]["kwh"] == 2
+
+
+async def test_live_only_without_inventory_or_meter(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(
+        **OPTS, share_power=True, power="sensor.power", power_vehicle="saved"
+    )
+    await setup(hass, entry)
+    entry.runtime_data.data.labels.clear()
+    options = hass.config_entries.options
+    flow = await options.async_init(entry.entry_id)
+    values = dict(
+        track_location=False,
+        share_sessions=False,
+        share_power=True,
+        power="sensor.power",
+        plug=OPTS["plug"],
+        power_vehicle="saved",
+    )
+    result = await options.async_configure(flow["flow_id"], values)
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options["paired"] and "meter" not in entry.options
+    other = hosted_entry(
+        share_power=True,
+        meter=OPTS["meter"],
+        plug="binary_sensor.other",
+        power="sensor.other",
+    )
+    other.add_to_hass(hass)
+    flow = await options.async_init(entry.entry_id)
+    result = await options.async_configure(
+        flow["flow_id"],
+        {
+            **values,
+            "share_power": False,
+            "share_sessions": True,
+            "meter": OPTS["meter"],
+        },
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
