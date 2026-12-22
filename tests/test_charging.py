@@ -890,3 +890,346 @@ async def test_warning_tracks_each_rejected_installation(hass, aioclient_mock):
         assert affected() == "driveway, garage"
         await timer.call_args.args[1](dt_util.utcnow())
         assert affected() == "driveway"
+
+
+@pytest.mark.parametrize("hosted", [True, False])
+async def test_live_routes(hass, aioclient_mock, hosted):
+    prefix = (
+        HOSTED + "charger-installations/"
+        if hosted
+        else URL + "/api/v1/charger-installations/ha/"
+    )
+    aioclient_mock.put(prefix + "garage/power", status=204)
+    client = RunstenClient(
+        async_get_clientsession(hass), URL, "rst_test", hosted=hosted
+    )
+    reading = {"vehicle": "car", "sampled_at": "2026-09-28T23:14:00Z", "power_w": 7300}
+    await client.put_power("garage", reading, can_send=lambda: True)
+    await client.put_power("garage", reading, can_send=lambda: False)
+    assert aioclient_mock.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "value,unit,expected",
+    [
+        ("0", "W", 0),
+        ("7.2", "kW", 7200),
+        ("nan", "W", None),
+        ("-10", "W", None),
+        ("unavailable", "W", None),
+        ("5", "kWh", None),
+    ],
+)
+def test_power_sample(value, unit, expected):
+    from custom_components.runsten.charging import power_sample
+
+    now = dt_util.utcnow()
+    state = SimpleNamespace(
+        state=value,
+        attributes={"unit_of_measurement": unit, "device_class": "power"},
+        last_reported=now,
+        last_changed=now - timedelta(minutes=44),
+    )
+    reading = power_sample(state, now)
+    assert (reading["power_w"] if reading else None) == expected
+    assert power_sample(state, now + timedelta(seconds=90)) is None
+    assert power_sample(state, now - timedelta(seconds=1)) is None
+
+
+async def test_live_without_sessions(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(
+        share_power=True,
+        power="sensor.power",
+        power_vehicle="car",
+        plug=OPTS["plug"],
+        instance="garage",
+        place=OPTS["place"],
+        paired=True,
+    )
+    callbacks = []
+    with (
+        patch(
+            "custom_components.runsten.charging.async_track_time_interval",
+            side_effect=lambda _, cb, period: callbacks.append(cb) or (lambda: None),
+        ),
+        patch.object(
+            RunstenClient,
+            "put_power",
+            new_callable=AsyncMock,
+            side_effect=[RunstenConnectionError(), None],
+        ) as put,
+    ):
+        await setup(hass, entry)
+        (send,) = callbacks
+        hass.states.async_set(OPTS["plug"], "on")
+
+        def power(value):
+            hass.states.async_set(
+                "sensor.power",
+                value,
+                {"device_class": "power", "unit_of_measurement": "kW"},
+            )
+
+        power("7.2")
+        await send(dt_util.utcnow())
+        await send(dt_util.utcnow() + timedelta(minutes=3))
+        assert put.await_count == 1
+        power("unavailable")
+        await send(dt_util.utcnow())
+        assert put.await_count == 1
+        power("3.3")
+        await send(dt_util.utcnow())
+        assert put.await_count == 2
+        assert put.call_args.args[1] == {
+            "power_w": 3300,
+            "vehicle": "car",
+            "sampled_at": hass.states.get("sensor.power").last_reported.isoformat(),
+        }
+        allowed = put.call_args.kwargs["can_send"]
+        assert allowed()
+        hass.states.async_set(OPTS["plug"], "off")
+        assert not allowed()
+        await send(dt_util.utcnow())
+        assert put.await_count == 2
+        assert await storage(hass, entry).async_load() is None
+        await hass.config_entries.async_unload(entry.entry_id)
+        assert not allowed()
+
+
+async def test_live_consent_independent_of_completed_sessions(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    await setup(hass, entry)
+    options = hass.config_entries.options
+    values = {
+        "track_location": False,
+        "share_sessions": True,
+        "plug": OPTS["plug"],
+        "meter": OPTS["meter"],
+    }
+    flow = await options.async_init(entry.entry_id)
+    invalid = await options.async_configure(
+        flow["flow_id"], {**values, "share_power": True}
+    )
+    assert invalid["errors"] == {"share_power": "power_sensors"}
+    vehicle = next(iter(entry.runtime_data.data.labels))
+    live = {"share_power": True, "power": "sensor.wallbox", "power_vehicle": vehicle}
+    await options.async_configure(flow["flow_id"], {**values, **live})
+    await hass.async_block_till_done()
+    assert (
+        entry.options["paired"]
+        and entry.options["share_power"]
+        and entry.options["share_sessions"]
+    )
+    flow = await options.async_init(entry.entry_id)
+    await options.async_configure(
+        flow["flow_id"], {**values, **live, "share_power": False}
+    )
+    await hass.async_block_till_done()
+    assert entry.options["paired"] and entry.options["share_sessions"]
+    assert "power_vehicle" not in entry.options and "power" not in entry.options
+
+
+@pytest.mark.parametrize(
+    ("incoming", "outgoing", "solar"),
+    [
+        ("3200", "0", 4200),
+        ("8200", "0", 0),
+        ("0", "300", 7400),
+        ("0", "0", 7400),
+        ("150", "300", None),
+        ("unavailable", "0", None),
+        ("0", "-1", None),
+    ],
+)
+def test_live_solar(hass, incoming, outgoing, solar):
+    from custom_components.runsten.charging import live_sample
+
+    opts = dict(
+        plug=OPTS["plug"],
+        power="sensor.charger",
+        import_power="sensor.imp",
+        export_power="sensor.exp",
+        live_solar=True,
+    )
+    hass.states.async_set(opts["plug"], "on")
+    for key, value, unit in [
+        ("power", "7.4", "kW"),
+        ("import_power", incoming, "W"),
+        ("export_power", outgoing, "W"),
+    ]:
+        hass.states.async_set(
+            opts[key], value, {"device_class": "power", "unit_of_measurement": unit}
+        )
+    now = dt_util.utcnow()
+    result = live_sample(hass, opts, now)
+    expected = {
+        "power_w": 7400,
+        "sampled_at": hass.states.get(opts["power"]).last_reported.isoformat(),
+    }
+    assert live_sample(hass, {**opts, "live_solar": False}, now) == expected
+    if solar is not None:
+        expected["supply"] = {"solar_w": solar, "sampled_at": expected["sampled_at"]}
+    assert result == expected
+
+
+def test_live_solar_skew(hass, freezer):
+    from custom_components.runsten.charging import live_sample
+
+    opts = dict(
+        plug=OPTS["plug"],
+        power="sensor.charger",
+        import_power="sensor.imp",
+        export_power="sensor.exp",
+        live_solar=True,
+    )
+    hass.states.async_set(opts["plug"], "on")
+    attrs = {"device_class": "power", "unit_of_measurement": "W"}
+    hass.states.async_set(opts["export_power"], "0", attrs)
+    freezer.tick(timedelta(seconds=11))
+    hass.states.async_set(opts["import_power"], "2500", attrs)
+    hass.states.async_set(opts["power"], "7400", attrs)
+    assert "supply" not in live_sample(hass, opts, dt_util.utcnow())
+    hass.states.async_set(opts["export_power"], "0", attrs)
+    assert live_sample(hass, opts, dt_util.utcnow())["supply"]["solar_w"] == 4900
+
+
+async def test_live_solar_options(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    await setup(hass, entry)
+    options = hass.config_entries.options
+    values = {
+        "track_location": False,
+        "plug": OPTS["plug"],
+        "meter": OPTS["meter"],
+        "share_power": True,
+        "power": "sensor.wallbox",
+        "power_vehicle": next(iter(entry.runtime_data.data.labels)),
+        "live_solar": True,
+        "import_power": "sensor.grid_in",
+        "export_power": "sensor.grid_out",
+    }
+    flow = await options.async_init(entry.entry_id)
+    invalid = await options.async_configure(
+        flow["flow_id"], {**values, "export_power": "sensor.grid_in"}
+    )
+    assert invalid["errors"] == {"live_solar": "live_sources"}
+    await options.async_configure(flow["flow_id"], values)
+    await hass.async_block_till_done()
+    assert entry.options["paired"] and entry.options["live_solar"]
+    assert not entry.options.get("estimate_solar")
+    flow = await options.async_init(entry.entry_id)
+    await options.async_configure(flow["flow_id"], {**values, "live_solar": False})
+    await hass.async_block_till_done()
+    assert entry.options["paired"] and entry.options["share_power"]
+    assert "import_power" not in entry.options and "export_power" not in entry.options
+
+
+async def test_live_rejection_stops_until_repaired(hass, aioclient_mock):
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.runsten.api import RunstenNotFoundError
+
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(
+        **OPTS, share_power=True, power="sensor.power", power_vehicle="car"
+    )
+    callbacks = []
+    with (
+        patch(
+            "custom_components.runsten.charging.async_track_time_interval",
+            side_effect=lambda _, cb, period: callbacks.append(cb) or (lambda: None),
+        ),
+        patch.object(
+            RunstenClient, "put_power", side_effect=RunstenNotFoundError("unpaired")
+        ) as put,
+    ):
+        await setup(hass, entry)
+        hass.states.async_set(OPTS["plug"], "on")
+        hass.states.async_set(
+            "sensor.power",
+            "3200",
+            {"device_class": "power", "unit_of_measurement": "W"},
+        )
+        await callbacks[0](dt_util.utcnow())
+        await callbacks[0](dt_util.utcnow())
+        assert put.await_count == 1
+        assert not entry.options["paired"]
+        assert ir.async_get(hass).async_get_issue(
+            "runsten", f"pairing_{entry.entry_id}"
+        )
+
+
+async def test_live_only_edit_preserves_cable_cycle(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS, track_location=False)
+    hass.states.async_set(OPTS["plug"], "off")
+    hass.states.async_set(OPTS["meter"], "100", {"unit_of_measurement": "kWh"})
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    hass.states.async_set(OPTS["plug"], "on")
+    await hass.async_block_till_done()
+    values = dict(
+        share_sessions=True,
+        track_location=False,
+        meter=OPTS["meter"],
+        plug=OPTS["plug"],
+        power="sensor.power",
+        power_vehicle=next(iter(coordinator.data.labels)),
+    )
+    for enabled in (True, False):
+        flow = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {**values, "share_power": enabled}
+        )
+        assert result["type"] == "create_entry"
+        await hass.async_block_till_done()
+        assert entry.runtime_data is coordinator
+    hass.states.async_set(OPTS["meter"], "102", {"unit_of_measurement": "kWh"})
+    hass.states.async_set(OPTS["plug"], "off")
+    await hass.async_block_till_done()
+    assert (await storage(hass, entry).async_load())["pending"][0]["kwh"] == 2
+
+
+async def test_live_only_without_inventory_or_meter(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(
+        **OPTS, share_power=True, power="sensor.power", power_vehicle="saved"
+    )
+    await setup(hass, entry)
+    entry.runtime_data.data.labels.clear()
+    options = hass.config_entries.options
+    flow = await options.async_init(entry.entry_id)
+    values = dict(
+        track_location=False,
+        share_sessions=False,
+        share_power=True,
+        power="sensor.power",
+        plug=OPTS["plug"],
+        power_vehicle="saved",
+    )
+    result = await options.async_configure(flow["flow_id"], values)
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options["paired"] and "meter" not in entry.options
+    other = hosted_entry(
+        share_power=True,
+        meter=OPTS["meter"],
+        plug="binary_sensor.other",
+        power="sensor.other",
+    )
+    other.add_to_hass(hass)
+    flow = await options.async_init(entry.entry_id)
+    result = await options.async_configure(
+        flow["flow_id"],
+        {
+            **values,
+            "share_power": False,
+            "share_sessions": True,
+            "meter": OPTS["meter"],
+        },
+    )
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()

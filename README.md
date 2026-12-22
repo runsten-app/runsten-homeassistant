@@ -121,6 +121,18 @@ or a lost cable signal discards that uncertain session. Sharing starts at the ne
 observed connection. Check totals against the charger’s independent session counter,
 including overnight and paused sessions.
 
+### Live charger power
+
+Enable **Share live charger power** separately from completed sessions. Select the cable sensor, a dedicated power sensor in W or kW and the vehicle that uses this charger. Pair as above. Live-only sharing needs no energy meter. Use this only when the vehicle assignment is reliable. If several cars share the charger, turn live sharing off before changing cars and select the correct vehicle.
+
+While plugged in, the integration checks once per minute for a fresh report. A steady 7.2 kW counts when Home Assistant receives another report of the same value. A cached value with no report for 90 seconds expires. Unavailable readings and failed uploads are skipped. The sensor timestamp, watts and selected vehicle ID travel to Runsten. No power history is queued. Runsten needs an open charge at the paired place. Vehicle polling keeps its existing schedule.
+
+For one dedicated charger with solar panels, no battery storage and no other generation, enable **Estimate live solar power**. Select separate non-negative import and export power sensors for the whole property, including the charger, in W or kW. Each sensor must confirm even an unchanged value. A single signed power sensor is insufficient.
+
+The three timestamps must fall within ten seconds of each other and be less than 90 seconds old. Home Assistant reserves solar production for the house first. For example, with 7.4 kW charging and 3.2 kW imported, the charger gets an estimated 4.2 kW of solar power. The allocation and its timestamp accompany the charger reading. When the solar estimate is positive, subtracting it from the charger power reveals the whole property’s grid import at that time. Missing data, negative power or simultaneous import and export leave the split unknown. This setting is independent of the cumulative meters for completed sessions.
+
+Disable live sharing to stop these updates without interrupting completed sessions. A previously received sample can remain visible with its timestamp.
+
 ### Estimate solar charging locally
 
 After pairing, enable **Estimate solar charging locally** only for one dedicated

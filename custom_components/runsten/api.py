@@ -147,6 +147,17 @@ class RunstenClient:
             {"place": place, "secret": secret},
         )
 
+    async def put_power(
+        self, instance: str, reading: dict[str, Any], *, can_send: Callable[[], bool]
+    ) -> None:
+        """Publish only a current reading, without any retry queue."""
+        source = "" if self.hosted else "ha/"
+        await self._request(
+            f"{self._prefix}charger-installations/{source}{instance}/power",
+            reading,
+            can_send=can_send,
+        )
+
     async def put_session(
         self,
         instance: str,

@@ -55,12 +55,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> b
     )
     coordinator = RunstenCoordinator(hass, entry, client)
     entry.runtime_data = coordinator
-    if entry.options.get("share_sessions"):
+    if entry.options.get("share_sessions") or entry.options.get("share_power"):
         await charging.async_start(hass, entry, client)
     try:
         await coordinator.async_config_entry_first_refresh()
     except ConfigEntryNotReady:
-        if not entry.options.get("share_sessions"):
+        if not entry.options.get("share_sessions") and not entry.options.get(
+            "share_power"
+        ):
             raise
         # Failing entry setup would cancel the pairing task and its retries.
         # Platform listeners add vehicles once the next refresh succeeds.

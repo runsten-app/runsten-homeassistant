@@ -45,8 +45,8 @@
         "description": "Runsten erlaubt Home Assistant nicht mehr, dieses Konto zu lesen: Es wurde in Runsten unter Einstellungen, Verbundene Apps getrennt oder 30 Tage lang nicht verwendet. Melden Sie sich erneut mit demselben Konto an."
       },
       "reauth_charging": {
-        "title": "Abgeschlossene Ladevorgänge teilen",
-        "description": "Erneut anmelden, damit Home Assistant abgeschlossene Ladevorgänge senden darf."
+        "title": "Ladedaten teilen",
+        "description": "Erneut anmelden, damit Home Assistant die ausgewählten Daten wie abgeschlossene Ladevorgänge oder die aktuelle Ladeleistung senden darf."
       }
     },
     "error": {
@@ -87,13 +87,20 @@
           "pairing": "Kopplungscode",
           "estimate_solar": "Solaranteil lokal schätzen",
           "grid_import": "Netzbezug (Zählerstand)",
-          "grid_export": "Netzeinspeisung (Zählerstand)"
+          "grid_export": "Netzeinspeisung (Zählerstand)",
+          "share_power": "Bei eingestecktem Kabel jede Minute die Ladeleistung teilen",
+          "power": "Leistungssensor der Ladestation",
+          "power_vehicle": "Fahrzeug an dieser Ladestation",
+          "live_solar": "Solaranteil live schätzen",
+          "import_power": "Netzbezugsleistung",
+          "export_power": "Einspeiseleistung"
         },
         "data_description": {
           "track_location": "Ein Device-Tracker für jedes Fahrzeug, an seiner letzten bekannten Position. Ausgeschaltet werden die Tracker entfernt.",
           "share_sessions": "Nach dem Abstecken Beginn, Ende und Energie an Runsten senden, ohne Haushaltsverlauf. Ausschalten beendet die Übertragung und löscht ausstehende Daten.",
           "pairing": "Verbinde dich über HTTPS mit Runsten, um Ladevorgänge zu teilen. Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein.",
-          "estimate_solar": "Nur bei einer Wallbox und einer Solaranlage ohne Hausspeicher oder weitere Stromerzeuger aktivieren. Nach dem Abstecken werden die geschätzten kWh aus Netz und Sonne übertragen. Die Hausmesswerte bleiben lokal."
+          "estimate_solar": "Nur bei einer Wallbox und einer Solaranlage ohne Hausspeicher oder weitere Stromerzeuger aktivieren. Nach dem Abstecken werden die geschätzten kWh aus Netz und Sonne übertragen. Die Hausmesswerte bleiben lokal.",
+          "live_solar": "Nur für eine Ladestation mit Solaranlage ohne Speicher oder weitere Erzeuger. Zwei getrennte Sensoren in W oder kW ohne negative Werte wählen. Bei einem positiven geschätzten Solaranteil kann Runsten aus den geteilten Werten den Netzbezug des gesamten Haushalts ableiten."
         }
       }
     },
@@ -102,7 +109,9 @@
       "destination": "Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein.",
       "sensors": "Beide Sensoren derselben Ladestation auswählen.",
       "duplicate": "Dieser Zähler oder Kabelsensor wird bereits verwendet.",
-      "solar_sensors": "Wählen Sie drei verschiedene kumulative Zähler für Wallbox, Bezug und Einspeisung."
+      "solar_sensors": "Wählen Sie drei verschiedene kumulative Zähler für Wallbox, Bezug und Einspeisung.",
+      "power_sensors": "Wähle den Leistungssensor und das angeschlossene Fahrzeug aus.",
+      "live_sources": "Drei verschiedene Leistungssensoren für Ladestation, Bezug und Einspeisung wählen."
     }
   },
   "entity": {

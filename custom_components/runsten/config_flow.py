@@ -35,6 +35,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
+    SelectSelector,
+    SelectSelectorConfig,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -47,6 +49,7 @@ from .api import (
     RunstenError,
     async_detect,
 )
+from .charging import session_options
 from .const import (
     CONF_HOSTED,
     CONF_TRACK_LOCATION,
@@ -124,7 +127,10 @@ class RunstenConfigFlow(
             RunstenImplementation(
                 self.hass,
                 measurements=self.source == SOURCE_REAUTH
-                and bool(self._get_reauth_entry().options.get("share_sessions")),
+                and bool(
+                    self._get_reauth_entry().options.get("share_sessions")
+                    or self._get_reauth_entry().options.get("share_power")
+                ),
             ),
         )
         return await self.async_step_pick_implementation({"implementation": DOMAIN})
@@ -149,8 +155,8 @@ class RunstenConfigFlow(
             self._abort_if_unique_id_mismatch(reason="wrong_account")
             if (
                 self._get_reauth_entry().options.get("share_sessions")
-                and "measurements:write" not in data["token"].get("scope", "").split()
-            ):
+                or self._get_reauth_entry().options.get("share_power")
+            ) and "measurements:write" not in data["token"].get("scope", "").split():
                 return self.async_abort(reason="missing_write")
             return self.async_update_reload_and_abort(
                 self._get_reauth_entry(), data=data
@@ -202,7 +208,10 @@ class RunstenConfigFlow(
         if user_input is None:
             return self.async_show_form(
                 step_id="reauth_charging"
-                if self._get_reauth_entry().options.get("share_sessions")
+                if (
+                    self._get_reauth_entry().options.get("share_sessions")
+                    or self._get_reauth_entry().options.get("share_power")
+                )
                 else "reauth_oauth"
             )
         return await self.async_step_oauth()
@@ -273,12 +282,35 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
     ) -> ConfigFlowResult:
         """Require a dedicated counter, plug signal and destination together."""
         current = self.config_entry.options
+        runtime = getattr(self.config_entry, "runtime_data", None)
+        labels = runtime.data.labels if runtime and runtime.data else {}
+        choices = dict(labels)
+        if saved := current.get("power_vehicle"):
+            choices.setdefault(saved, self.config_entry.title)
         fields = {
             vol.Required(
                 CONF_TRACK_LOCATION,
                 default=current.get(CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION),
             ): bool,
             vol.Optional("share_sessions"): bool,
+            vol.Optional("share_power"): bool,
+            vol.Optional("power"): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="power")
+            ),
+            vol.Optional("live_solar"): bool,
+            vol.Optional("import_power"): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="power")
+            ),
+            vol.Optional("export_power"): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="power")
+            ),
+            vol.Optional("power_vehicle"): SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        {"value": key, "label": name} for key, name in choices.items()
+                    ]
+                )
+            ),
             vol.Optional("meter"): EntitySelector(
                 EntitySelectorConfig(domain="sensor", device_class="energy")
             ),
@@ -296,10 +328,33 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
         }
         errors = {}
         if user_input is not None:
-            if not user_input.get("share_sessions"):
+            if not user_input.get("share_sessions") and not user_input.get(
+                "share_power"
+            ):
                 return self.async_create_entry(
                     data={CONF_TRACK_LOCATION: user_input[CONF_TRACK_LOCATION]}
                 )
+            if user_input.get("share_power"):
+                if not user_input.get("power") or user_input.get(
+                    "power_vehicle"
+                ) not in (labels or choices):
+                    errors["share_power"] = "power_sensors"
+            else:
+                user_input.pop("power", None)
+                user_input.pop("power_vehicle", None)
+                user_input.pop("live_solar", None)
+            if user_input.get("live_solar"):
+                sources = [
+                    user_input.get(k) for k in ("power", "import_power", "export_power")
+                ]
+                if not all(sources) or len(set(sources)) != 3:
+                    errors["live_solar"] = "live_sources"
+            else:
+                user_input.pop("import_power", None)
+                user_input.pop("export_power", None)
+            if not user_input.get("share_sessions"):
+                user_input.pop("estimate_solar", None)
+                user_input.pop("meter", None)
             if user_input.get("estimate_solar"):
                 counters = [
                     user_input.get(k) for k in ("meter", "grid_import", "grid_export")
@@ -328,11 +383,17 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
             if (
                 not code
                 and retry
-                and retry[:2] == (user_input.get("meter"), user_input.get("plug"))
+                and retry[:2] == (user_input.get("meter", ""), user_input.get("plug"))
             ):
                 code = retry[2]
-            same = current.get("paired") and all(
-                current.get(k) == user_input.get(k) for k in ("meter", "plug")
+            same = (
+                current.get("paired")
+                and current.get("plug") == user_input.get("plug")
+                and (
+                    not user_input.get("share_sessions")
+                    or not current.get("share_sessions")
+                    or current.get("meter") == user_input.get("meter")
+                )
             )
             if not code and same:
                 user_input.update(
@@ -354,21 +415,50 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                     errors["pairing"] = "destination"
             if URL(self.config_entry.data[CONF_URL]).scheme != "https":
                 errors = {"base": "https_required"}
-            elif not user_input.get("meter") or not user_input.get("plug"):
+            elif (
+                user_input.get("share_sessions") and not user_input.get("meter")
+            ) or not user_input.get("plug"):
                 errors["base"] = "sensors"
             elif any(
                 other.entry_id != self.config_entry.entry_id
-                and other.options.get("share_sessions")
+                and (
+                    other.options.get("share_sessions")
+                    or other.options.get("share_power")
+                )
                 and any(
-                    other.options.get(k) == user_input[k] for k in ("meter", "plug")
+                    user_input.get(k)
+                    and other.options.get(k) == user_input[k]
+                    and (k == "plug" or other.options.get(mode))
+                    for k, mode in (
+                        ("meter", "share_sessions"),
+                        ("plug", None),
+                        ("power", "share_power"),
+                    )
                 )
                 for other in self.hass.config_entries.async_entries(DOMAIN)
             ):
                 errors["base"] = "duplicate"
             if not errors:
+                # The running tracker reads live options on each tick. Reloading
+                # would discard the current cable cycle before unplugging.
+                if (
+                    runtime
+                    and runtime.stop_charging
+                    and current.get("paired")
+                    and session_options(current) == session_options(user_input)
+                ):
+                    self.automatic_reload = False
                 return self.async_create_entry(data=user_input)
-            if errors == {"estimate_solar": "solar_sensors"} and code:
-                self._pairing_retry = (user_input["meter"], user_input["plug"], code)
+            if (
+                errors
+                and errors.keys() <= {"estimate_solar", "share_power", "live_solar"}
+                and code
+            ):
+                self._pairing_retry = (
+                    user_input.get("meter", ""),
+                    user_input["plug"],
+                    code,
+                )
             user_input.pop("pending_secret", None)
         return self.async_show_form(
             step_id="init",
