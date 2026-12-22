@@ -87,13 +87,20 @@
           "pairing": "Code d’association",
           "estimate_solar": "Estimer localement la part solaire",
           "grid_import": "Énergie prélevée sur le réseau (cumul)",
-          "grid_export": "Énergie injectée sur le réseau (cumul)"
+          "grid_export": "Énergie injectée sur le réseau (cumul)",
+          "share_power": "Partager la puissance de la borne chaque minute quand le câble est branché",
+          "power": "Capteur de puissance de la borne",
+          "power_vehicle": "Véhicule utilisant cette borne",
+          "live_solar": "Estimer la part solaire en direct",
+          "import_power": "Puissance soutirée au réseau",
+          "export_power": "Puissance injectée sur le réseau"
         },
         "data_description": {
           "track_location": "Un suivi d'appareil par véhicule, à sa dernière position connue. Désactivé, les suivis sont supprimés.",
           "share_sessions": "Après débranchement, transmettre à Runsten le début, la fin et l’énergie, sans historique du foyer. Désactiver pour arrêter et supprimer les envois en attente.",
           "pairing": "Utilise HTTPS pour la connexion à Runsten afin de partager les sessions de recharge. Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration.",
-          "estimate_solar": "À activer uniquement avec une seule borne, des panneaux solaires, sans batterie domestique ni autre production. Après débranchement, seuls les kWh estimés du réseau et du solaire complètent le relevé. Les mesures de la maison restent ici."
+          "estimate_solar": "À activer uniquement avec une seule borne, des panneaux solaires, sans batterie domestique ni autre production. Après débranchement, seuls les kWh estimés du réseau et du solaire complètent le relevé. Les mesures de la maison restent ici.",
+          "live_solar": "Pour une seule borne avec panneaux solaires, sans stockage ni autre production. Sélectionnez deux capteurs distincts en W ou kW, sans valeurs négatives. Seule la répartition de la borne est partagée."
         }
       }
     },
@@ -102,7 +109,9 @@
       "destination": "Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration.",
       "sensors": "Sélectionnez les deux capteurs de la même borne.",
       "duplicate": "Une autre configuration utilise déjà ce compteur ou ce capteur de branchement.",
-      "solar_sensors": "Sélectionnez trois compteurs cumulés distincts pour la borne, le prélèvement et l’injection."
+      "solar_sensors": "Sélectionnez trois compteurs cumulés distincts pour la borne, le prélèvement et l’injection.",
+      "power_sensors": "Choisissez le capteur de puissance et le véhicule branché à cette borne.",
+      "live_sources": "Choisissez trois capteurs de puissance distincts pour la borne, le soutirage et l’injection."
     }
   },
   "entity": {

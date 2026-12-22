@@ -87,13 +87,20 @@
           "pairing": "Código de vinculación",
           "estimate_solar": "Estimar la parte solar localmente",
           "grid_import": "Energía tomada de la red (acumulada)",
-          "grid_export": "Energía vertida a la red (acumulada)"
+          "grid_export": "Energía vertida a la red (acumulada)",
+          "share_power": "Compartir la potencia cada minuto mientras esté conectado",
+          "power": "Sensor de potencia del cargador",
+          "power_vehicle": "Vehículo que usa este cargador",
+          "live_solar": "Estimar la cuota solar en directo",
+          "import_power": "Potencia importada de la red",
+          "export_power": "Potencia vertida a la red"
         },
         "data_description": {
           "track_location": "Un rastreador de dispositivo por vehículo, en su última posición conocida. Si se desactiva, los rastreadores se eliminan.",
           "share_sessions": "Al desconectar, enviar inicio, fin y energía a Runsten sin historial del hogar. Desactivar para detener y borrar los envíos pendientes.",
           "pairing": "Usa HTTPS para conectarte a Runsten y compartir sesiones de carga. Crea un código en Instalaciones de carga en los ajustes de Runsten y pégalo en las opciones de la integración.",
-          "estimate_solar": "Activa esta opción solo si tienes un cargador y paneles solares, sin batería doméstica ni otros generadores. Al desconectar se envían los kWh estimados de la red y del sol. Las lecturas de la vivienda se quedan aquí."
+          "estimate_solar": "Activa esta opción solo si tienes un cargador y paneles solares, sin batería doméstica ni otros generadores. Al desconectar se envían los kWh estimados de la red y del sol. Las lecturas de la vivienda se quedan aquí.",
+          "live_solar": "Solo para un cargador con paneles solares, sin almacenamiento ni otros generadores. Elige dos sensores distintos en W o kW sin valores negativos. Solo se comparte el reparto del cargador."
         }
       }
     },
@@ -102,7 +109,9 @@
       "destination": "Crea un código en Instalaciones de carga en los ajustes de Runsten y pégalo en las opciones de la integración.",
       "sensors": "Selecciona ambos sensores del mismo cargador.",
       "duplicate": "Otra configuración ya usa este contador o sensor de cable.",
-      "solar_sensors": "Selecciona tres contadores acumulativos distintos para la carga, la energía tomada y la vertida."
+      "solar_sensors": "Selecciona tres contadores acumulativos distintos para la carga, la energía tomada y la vertida.",
+      "power_sensors": "Selecciona el sensor de potencia y el vehículo conectado.",
+      "live_sources": "Elige tres sensores de potencia distintos para cargador, importación y vertido."
     }
   },
   "entity": {

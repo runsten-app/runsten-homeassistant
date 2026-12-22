@@ -26,7 +26,7 @@ from .api import (
     RunstenRateLimitedError,
 )
 from .const import DOMAIN
-from .solar import Solar
+from .solar import MAX_SKEW, Solar
 
 _LOGGER = logging.getLogger(__name__)
 CLOSING_WINDOW = timedelta(minutes=1)
@@ -208,6 +208,10 @@ async def _track(hass, entry, client, store, needs_pairing):
     if entry.options is not opts:
         return
     ir.async_delete_issue(hass, DOMAIN, f"pairing_{entry.entry_id}")
+    if opts.get("share_power"):
+        track_power(hass, entry, client)
+    if not opts.get("share_sessions"):
+        return
     data = _queue(saved, opts["instance"])
     solar = None
     grid = (
@@ -466,3 +470,104 @@ async def _track(hass, entry, client, store, needs_pairing):
     entry.async_on_unload(async_track_time_interval(hass, send, timedelta(minutes=1)))
     async with lock:
         await persist()
+
+
+def power_sample(state, now):
+    """Use last_reported, never last_changed or the time we read the cache."""
+    if (
+        state is None
+        or state.attributes.get("restored")
+        or state.attributes.get("device_class") != "power"
+    ):
+        return None
+    scale = {"W": 1, "kW": 1000}.get(state.attributes.get("unit_of_measurement"))
+    if not scale or not timedelta(0) <= now - state.last_reported < timedelta(
+        seconds=90
+    ):
+        return None
+    try:
+        watts = float(state.state) * scale
+    except ValueError:
+        return None
+    if not 0 <= watts <= 1_000_000:
+        return None
+    return {"sampled_at": state.last_reported.isoformat(), "power_w": watts}
+
+
+def live_sample(hass, opts, now):
+    """Report only the charger allocation. Household demand has priority."""
+    plug = hass.states.get(opts["plug"])
+    charger = hass.states.get(opts["power"])
+    reading = power_sample(charger, now)
+    if (
+        not reading
+        or not plug
+        or plug.state != "on"
+        or charger.last_reported < plug.last_changed
+    ):
+        return None
+    if not opts.get("live_solar") or not reading["power_w"]:
+        return reading
+    incoming = hass.states.get(opts["import_power"])
+    outgoing = hass.states.get(opts["export_power"])
+    imp = power_sample(incoming, now)
+    exp = power_sample(outgoing, now)
+    if not imp or not exp or (imp["power_w"] and exp["power_w"]):
+        return reading
+    times = [state.last_reported for state in (charger, incoming, outgoing)]
+    if min(times) < plug.last_changed or max(times) - min(times) > MAX_SKEW:
+        return reading
+    reading["supply"] = {
+        "sampled_at": min(times).isoformat(),
+        "solar_w": max(0, reading["power_w"] - imp["power_w"]),
+    }
+    return reading
+
+
+def track_power(hass, entry, client):
+    """Keep live updates separate from session storage, retries and solar data."""
+    opts = entry.options
+    stopped = sending = False
+    retry_at = None
+
+    def stop():
+        nonlocal stopped
+        stopped = True
+
+    def enabled():
+        return (
+            not stopped
+            and entry.options is opts
+            and hass.states.is_state(opts["plug"], "on")
+        )
+
+    async def send(now):
+        nonlocal sending, retry_at
+        if sending or not enabled() or (retry_at and now < retry_at):
+            return
+        reading = live_sample(hass, opts, now)
+        if not reading:
+            return
+        sending = True
+        try:
+            await client.put_power(
+                opts["instance"],
+                {**reading, "vehicle": opts["power_vehicle"]},
+                can_send=lambda: (
+                    enabled() and live_sample(hass, opts, dt_util.utcnow()) == reading
+                ),
+            )
+        except RunstenRateLimitedError as err:
+            retry_at = dt_util.utcnow() + timedelta(seconds=err.retry_after or 60)
+        except RunstenAuthError:
+            if enabled():
+                stop()
+                entry.async_start_reauth(hass)
+        except RunstenError:
+            # No matching charge or temporary outage. Never replay a sample.
+            pass
+        finally:
+            sending = False
+
+    entry.async_on_unload(stop)
+    entry.async_on_unload(async_track_time_interval(hass, send, timedelta(minutes=1)))

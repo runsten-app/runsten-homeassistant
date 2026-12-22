@@ -87,13 +87,20 @@
           "pairing": "Parkopplingskod",
           "estimate_solar": "Beräkna solandelen lokalt",
           "grid_import": "El från nätet (ackumulerad)",
-          "grid_export": "El till nätet (ackumulerad)"
+          "grid_export": "El till nätet (ackumulerad)",
+          "share_power": "Dela laddeffekten varje minut när kabeln är ansluten",
+          "power": "Laddarens effektsensor",
+          "power_vehicle": "Fordon som använder laddaren",
+          "live_solar": "Uppskatta solandelen i realtid",
+          "import_power": "Effekt från elnätet",
+          "export_power": "Effekt till elnätet"
         },
         "data_description": {
           "track_location": "En enhetsspårare per fordon, på dess senast kända position. Avstängt tas spårarna bort.",
           "share_sessions": "Skicka start, slut och energi till Runsten efter urkoppling utan hushållets historik. Stäng av för att sluta och radera väntande laddningar.",
           "pairing": "Anslut till Runsten via HTTPS för att dela laddsessioner. Skapa en ny kod under Laddinstallationer i Runstens inställningar och klistra in den i integrationsalternativen.",
-          "estimate_solar": "Aktivera bara med en laddbox och solpaneler, utan hembatteri eller annan elproduktion. När kabeln kopplas ur skickas uppskattade kWh från nätet och solen. Hushållets mätvärden stannar här."
+          "estimate_solar": "Aktivera bara med en laddbox och solpaneler, utan hembatteri eller annan elproduktion. När kabeln kopplas ur skickas uppskattade kWh från nätet och solen. Hushållets mätvärden stannar här.",
+          "live_solar": "Endast för en laddare med solceller utan lagring eller annan produktion. Välj två separata sensorer i W eller kW utan negativa värden. Bara fördelningen för laddaren delas."
         }
       }
     },
@@ -102,7 +109,9 @@
       "destination": "Skapa en ny kod under Laddinstallationer i Runstens inställningar och klistra in den i integrationsalternativen.",
       "sensors": "Välj båda sensorerna från samma laddare.",
       "duplicate": "Den här mätaren eller kabelsensorn används redan.",
-      "solar_sensors": "Välj tre olika ackumulerande mätare för laddning, uttag och inmatning."
+      "solar_sensors": "Välj tre olika ackumulerande mätare för laddning, uttag och inmatning.",
+      "power_sensors": "Välj effektsensorn och det anslutna fordonet.",
+      "live_sources": "Välj tre olika effektsensorer för laddare, import och export."
     }
   },
   "entity": {
