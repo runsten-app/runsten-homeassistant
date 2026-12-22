@@ -148,7 +148,12 @@ class RunstenClient:
         )
 
     async def put_session(
-        self, instance: str, key: str, reading: dict[str, Any]
+        self,
+        instance: str,
+        key: str,
+        reading: dict[str, Any],
+        *,
+        can_send: Callable[[], bool] | None = None,
     ) -> None:
         """Replace one completed session at a stable, installation-local key."""
         source = "" if self.hosted else "ha/"
@@ -156,6 +161,7 @@ class RunstenClient:
             f"{self._prefix}charging-measurements/{source}{instance}/{key}",
             reading,
             session_report=True,
+            can_send=can_send,
         )
 
     async def _request(
@@ -164,10 +170,14 @@ class RunstenClient:
         reading: dict[str, Any] | None = None,
         *,
         session_report: bool = False,
+        can_send: Callable[[], bool] | None = None,
     ) -> Any:
         if reading is not None and not self._url.startswith("https://"):
             raise RunstenConnectionError("Charger sharing requires HTTPS")
         token = self._token if isinstance(self._token, str) else await self._token()
+        # Token renewal can outlive an options change or an entry unload.
+        if can_send is not None and not can_send():
+            return
         try:
             async with self._session.request(
                 "GET" if reading is None else "PUT",

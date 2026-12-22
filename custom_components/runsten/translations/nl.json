@@ -84,12 +84,16 @@
           "share_sessions": "Voltooide laadsessies delen",
           "meter": "Cumulatieve energiemeter van de laadpaal",
           "plug": "Kabel aangesloten",
-          "pairing": "Koppelcode"
+          "pairing": "Koppelcode",
+          "estimate_solar": "Aandeel zonnestroom lokaal schatten",
+          "grid_import": "Afname van het net (cumulatief)",
+          "grid_export": "Teruglevering aan het net (cumulatief)"
         },
         "data_description": {
           "track_location": "Een apparaattracker per voertuig, op de laatst bekende positie. Uitgeschakeld worden de trackers verwijderd.",
           "share_sessions": "Stuur na het loskoppelen begin, einde en energie naar Runsten zonder huishoudgeschiedenis. Schakel uit om te stoppen en wachtende sessies te wissen.",
-          "pairing": "Maak via HTTPS verbinding met Runsten om laadsessies te delen. Maak een code bij Laadinstallaties in de instellingen van Runsten en plak deze in de integratieopties."
+          "pairing": "Maak via HTTPS verbinding met Runsten om laadsessies te delen. Maak een code bij Laadinstallaties in de instellingen van Runsten en plak deze in de integratieopties.",
+          "estimate_solar": "Schakel dit alleen in bij één laadpaal en zonnepanelen, zonder thuisbatterij of andere opwekking. Na het loskoppelen worden de geschatte kWh uit het net en van de zon gedeeld. De meterstanden van je woning blijven hier."
         }
       }
     },
@@ -97,7 +101,8 @@
       "https_required": "Maak via HTTPS verbinding met Runsten om laadsessies te delen.",
       "destination": "Maak een code bij Laadinstallaties in de instellingen van Runsten en plak deze in de integratieopties.",
       "sensors": "Selecteer beide sensoren van dezelfde laadpaal.",
-      "duplicate": "Deze meter of kabelsensor is al in gebruik."
+      "duplicate": "Deze meter of kabelsensor is al in gebruik.",
+      "solar_sensors": "Kies drie verschillende cumulatieve meters voor laden, afname en teruglevering."
     }
   },
   "entity": {

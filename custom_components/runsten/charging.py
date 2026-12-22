@@ -26,6 +26,7 @@ from .api import (
     RunstenRateLimitedError,
 )
 from .const import DOMAIN
+from .solar import Solar
 
 _LOGGER = logging.getLogger(__name__)
 CLOSING_WINDOW = timedelta(minutes=1)
@@ -95,6 +96,20 @@ def observe(data, plugged, reading, at):
 def storage(hass, entry):
     """Keep pending observations separate for each entry."""
     return Store(hass, 1, f"runsten.charging.{entry.entry_id}")
+
+
+async def discard_supply(hass, entry):
+    """Apply solar opt-out to unsent reports even if pairing or sign-in fails."""
+    store = storage(hass, entry)
+    saved = await store.async_load() or {}
+    changed = False
+    for queue in [saved.get("pending", []), *saved.get("retained", {}).values()]:
+        for report in queue:
+            if "supply" in report:
+                del report["supply"]
+                changed = True
+    if changed:
+        await store.async_save(saved)
 
 
 async def async_start(hass, entry, client):
@@ -194,6 +209,34 @@ async def _track(hass, entry, client, store, needs_pairing):
         return
     ir.async_delete_issue(hass, DOMAIN, f"pairing_{entry.entry_id}")
     data = _queue(saved, opts["instance"])
+    solar = None
+    grid = (
+        (opts["grid_import"], opts["grid_export"]) if opts.get("estimate_solar") else ()
+    )
+
+    def estimate(at, event=None):
+        samples = []
+        for entity in (opts["meter"], *grid):
+            state = meter if entity == opts["meter"] else hass.states.get(entity)
+            if event and entity == event.data["entity_id"]:
+                # A newer state may already have overwritten a short-lived reset.
+                state = event.data["new_state"]
+            reading = sample(state)
+            if (
+                state is None
+                or state.attributes.get("device_class") != "energy"
+                or state.attributes.get("state_class")
+                not in (
+                    "total",
+                    "total_increasing",
+                )
+            ):
+                reading = None
+            samples.append(
+                (state.last_reported if state else at, reading[0] if reading else None)
+            )
+        solar.update(at, samples)
+
     # Keep the original payloads in the installation queue on disk. A reload
     # retries rejected reports once, after any reports not yet tried.
     rejected_keys = set(saved.get("rejected_keys", []))
@@ -263,19 +306,27 @@ async def _track(hass, entry, client, store, needs_pairing):
             pass
 
     def finish():
-        nonlocal closing
+        nonlocal closing, solar
         ended, confirmed = closing
         closing = None
         if not confirmed:
             data["active"]["partial"] = True
+        count = len(data["pending"])
         observe(data, "off", sample(meter), ended.isoformat())
+        if solar and len(data["pending"]) > count:
+            solar.attach(data["pending"][-1])
+        solar = None
 
     async def changed(event):
-        nonlocal plug, meter, closing
+        nonlocal plug, meter, closing, solar
         async with lock:
             if stopped or entry.options is not opts:
                 return
             at = event.time_fired
+            if event.data["entity_id"] in grid:
+                if solar and not closing:
+                    estimate(at, event)
+                return
             cable = event.data["entity_id"] == opts["plug"]
             was_closing = closing
             before = len(data.get("pending", []))
@@ -321,9 +372,16 @@ async def _track(hass, entry, client, store, needs_pairing):
                 # the cable timestamp even when several final samples follow.
                 closing = (at, False)
             else:
+                starting = not data.get("active")
                 observe(
                     data, plug.state if plug else None, sample(meter), at.isoformat()
                 )
+                if grid and data.get("active"):
+                    if starting:
+                        solar = Solar()
+                    estimate(at)
+                else:
+                    solar = None
             if closing != was_closing or len(data.get("pending", [])) != before:
                 await persist()
 
@@ -357,6 +415,7 @@ async def _track(hass, entry, client, store, needs_pairing):
                     "charger": opts["instance"],
                     "method": "counter_delta",
                 },
+                can_send=lambda: not stopped and entry.options is opts,
             )
         except RunstenAuthError:
             if not stopped and entry.options is opts:
@@ -398,9 +457,12 @@ async def _track(hass, entry, client, store, needs_pairing):
     # Also stop on failed setup, when async_unload_entry is not called.
     entry.async_on_unload(stop)
     entry.async_on_unload(
-        async_track_state_change_event(hass, [opts["meter"], opts["plug"]], changed)
+        async_track_state_change_event(
+            hass, [opts["meter"], opts["plug"], *grid], changed
+        )
     )
-    entry.async_on_unload(async_track_state_report_event(hass, opts["meter"], changed))
+    for entity in (opts["meter"], *grid):
+        entry.async_on_unload(async_track_state_report_event(hass, entity, changed))
     entry.async_on_unload(async_track_time_interval(hass, send, timedelta(minutes=1)))
     async with lock:
         await persist()

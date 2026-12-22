@@ -40,6 +40,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> b
         ir.async_delete_issue(hass, DOMAIN, f"pairing_{entry.entry_id}")
         ir.async_delete_issue(hass, DOMAIN, f"rejected_{entry.entry_id}")
         await charging.storage(hass, entry).async_remove()
+    elif not entry.options.get("estimate_solar"):
+        await charging.discard_supply(hass, entry)
     token: str | TokenSource
     if "auth_implementation" in entry.data:
         token = await _async_token_source(hass, entry)

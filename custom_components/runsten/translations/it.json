@@ -84,12 +84,16 @@
           "share_sessions": "Condividi ricariche terminate",
           "meter": "Contatore cumulativo della colonnina",
           "plug": "Cavo collegato",
-          "pairing": "Codice di associazione"
+          "pairing": "Codice di associazione",
+          "estimate_solar": "Stima localmente la quota solare",
+          "grid_import": "Prelievo dalla rete (cumulativo)",
+          "grid_export": "Immissione in rete (cumulativa)"
         },
         "data_description": {
           "track_location": "Un device tracker per ogni veicolo, all’ultima posizione nota. Se disattivato, i tracker vengono rimossi.",
           "share_sessions": "Dopo lo scollegamento invia inizio, fine ed energia a Runsten senza cronologia domestica. Disattiva per interrompere ed eliminare gli invii in attesa.",
-          "pairing": "Usa HTTPS per la connessione a Runsten per condividere le sessioni di ricarica. Crea un codice in Impianti di ricarica nelle impostazioni di Runsten e incollalo nelle opzioni dell’integrazione."
+          "pairing": "Usa HTTPS per la connessione a Runsten per condividere le sessioni di ricarica. Crea un codice in Impianti di ricarica nelle impostazioni di Runsten e incollalo nelle opzioni dell’integrazione.",
+          "estimate_solar": "Attiva solo con una wallbox e pannelli solari, senza batteria domestica né altri generatori. Quando scolleghi il cavo vengono inviati i kWh stimati dalla rete e dal sole. Le letture domestiche restano qui."
         }
       }
     },
@@ -97,7 +101,8 @@
       "https_required": "Usa HTTPS per la connessione a Runsten per condividere le sessioni di ricarica.",
       "destination": "Crea un codice in Impianti di ricarica nelle impostazioni di Runsten e incollalo nelle opzioni dell’integrazione.",
       "sensors": "Seleziona entrambi i sensori della stessa colonnina.",
-      "duplicate": "Un’altra configurazione usa già questo contatore o sensore del cavo."
+      "duplicate": "Un’altra configurazione usa già questo contatore o sensore del cavo.",
+      "solar_sensors": "Seleziona tre contatori cumulativi distinti per ricarica, prelievo e immissione."
     }
   },
   "entity": {

@@ -84,12 +84,16 @@
           "share_sessions": "Abgeschlossene Ladevorgänge teilen",
           "meter": "Energiezähler dieser Ladestation",
           "plug": "Kabel angeschlossen",
-          "pairing": "Kopplungscode"
+          "pairing": "Kopplungscode",
+          "estimate_solar": "Solaranteil lokal schätzen",
+          "grid_import": "Netzbezug (Zählerstand)",
+          "grid_export": "Netzeinspeisung (Zählerstand)"
         },
         "data_description": {
           "track_location": "Ein Device-Tracker für jedes Fahrzeug, an seiner letzten bekannten Position. Ausgeschaltet werden die Tracker entfernt.",
           "share_sessions": "Nach dem Abstecken Beginn, Ende und Energie an Runsten senden, ohne Haushaltsverlauf. Ausschalten beendet die Übertragung und löscht ausstehende Daten.",
-          "pairing": "Verbinde dich über HTTPS mit Runsten, um Ladevorgänge zu teilen. Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein."
+          "pairing": "Verbinde dich über HTTPS mit Runsten, um Ladevorgänge zu teilen. Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein.",
+          "estimate_solar": "Nur bei einer Wallbox und einer Solaranlage ohne Hausspeicher oder weitere Stromerzeuger aktivieren. Nach dem Abstecken werden die geschätzten kWh aus Netz und Sonne übertragen. Die Hausmesswerte bleiben lokal."
         }
       }
     },
@@ -97,7 +101,8 @@
       "https_required": "Verbinde dich über HTTPS mit Runsten, um Ladevorgänge zu teilen.",
       "destination": "Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein.",
       "sensors": "Beide Sensoren derselben Ladestation auswählen.",
-      "duplicate": "Dieser Zähler oder Kabelsensor wird bereits verwendet."
+      "duplicate": "Dieser Zähler oder Kabelsensor wird bereits verwendet.",
+      "solar_sensors": "Wählen Sie drei verschiedene kumulative Zähler für Wallbox, Bezug und Einspeisung."
     }
   },
   "entity": {

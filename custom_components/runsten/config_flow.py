@@ -266,6 +266,8 @@ class RunstenConfigFlow(
 class RunstenOptionsFlow(OptionsFlowWithReload):
     """Control position tracking and optional charging reports independently."""
 
+    _pairing_retry: tuple[str, str, str] | None = None
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -284,6 +286,13 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 EntitySelectorConfig(domain="binary_sensor")
             ),
             vol.Optional("pairing"): TOKEN_SELECTOR,
+            vol.Optional("estimate_solar"): bool,
+            vol.Optional("grid_import"): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="energy")
+            ),
+            vol.Optional("grid_export"): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="energy")
+            ),
         }
         errors = {}
         if user_input is not None:
@@ -291,7 +300,37 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 return self.async_create_entry(
                     data={CONF_TRACK_LOCATION: user_input[CONF_TRACK_LOCATION]}
                 )
+            if user_input.get("estimate_solar"):
+                counters = [
+                    user_input.get(k) for k in ("meter", "grid_import", "grid_export")
+                ]
+                if (
+                    not all(counters)
+                    or len(set(counters)) != 3
+                    or any(
+                        (state := self.hass.states.get(entity)) is None
+                        or state.attributes.get("state_class")
+                        not in ("total", "total_increasing")
+                        or state.attributes.get("unit_of_measurement")
+                        not in ("Wh", "kWh", "MWh")
+                        or state.attributes.get("device_class") != "energy"
+                        for entity in counters
+                    )
+                ):
+                    errors["estimate_solar"] = "solar_sensors"
+            else:
+                user_input.pop("grid_import", None)
+                user_input.pop("grid_export", None)
             code = user_input.pop("pairing", "").strip()
+            # Keep the secret in this flow only, never in the redisplayed form.
+            retry = self._pairing_retry
+            self._pairing_retry = None
+            if (
+                not code
+                and retry
+                and retry[:2] == (user_input.get("meter"), user_input.get("plug"))
+            ):
+                code = retry[2]
             same = current.get("paired") and all(
                 current.get(k) == user_input.get(k) for k in ("meter", "plug")
             )
@@ -328,6 +367,9 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 errors["base"] = "duplicate"
             if not errors:
                 return self.async_create_entry(data=user_input)
+            if errors == {"estimate_solar": "solar_sensors"} and code:
+                self._pairing_retry = (user_input["meter"], user_input["plug"], code)
+            user_input.pop("pending_secret", None)
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(

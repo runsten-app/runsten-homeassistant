@@ -84,12 +84,16 @@
           "share_sessions": "Compartir cargas finalizadas",
           "meter": "Contador acumulado del cargador",
           "plug": "Cable conectado",
-          "pairing": "Código de vinculación"
+          "pairing": "Código de vinculación",
+          "estimate_solar": "Estimar la parte solar localmente",
+          "grid_import": "Energía tomada de la red (acumulada)",
+          "grid_export": "Energía vertida a la red (acumulada)"
         },
         "data_description": {
           "track_location": "Un rastreador de dispositivo por vehículo, en su última posición conocida. Si se desactiva, los rastreadores se eliminan.",
           "share_sessions": "Al desconectar, enviar inicio, fin y energía a Runsten sin historial del hogar. Desactivar para detener y borrar los envíos pendientes.",
-          "pairing": "Usa HTTPS para conectarte a Runsten y compartir sesiones de carga. Crea un código en Instalaciones de carga en los ajustes de Runsten y pégalo en las opciones de la integración."
+          "pairing": "Usa HTTPS para conectarte a Runsten y compartir sesiones de carga. Crea un código en Instalaciones de carga en los ajustes de Runsten y pégalo en las opciones de la integración.",
+          "estimate_solar": "Activa esta opción solo si tienes un cargador y paneles solares, sin batería doméstica ni otros generadores. Al desconectar se envían los kWh estimados de la red y del sol. Las lecturas de la vivienda se quedan aquí."
         }
       }
     },
@@ -97,7 +101,8 @@
       "https_required": "Usa HTTPS para conectarte a Runsten y compartir sesiones de carga.",
       "destination": "Crea un código en Instalaciones de carga en los ajustes de Runsten y pégalo en las opciones de la integración.",
       "sensors": "Selecciona ambos sensores del mismo cargador.",
-      "duplicate": "Otra configuración ya usa este contador o sensor de cable."
+      "duplicate": "Otra configuración ya usa este contador o sensor de cable.",
+      "solar_sensors": "Selecciona tres contadores acumulativos distintos para la carga, la energía tomada y la vertida."
     }
   },
   "entity": {
