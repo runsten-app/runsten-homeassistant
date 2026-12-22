@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 from decimal import Decimal
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from homeassistant.util import dt as dt_util
 import pytest
@@ -118,14 +118,49 @@ async def test_delivery(hass, aioclient_mock, disable):
             < interval["ended_at"]
             <= report["ended_at"]
         )
-        saved = str(await storage(hass, entry).async_load())
-        assert "grid_import" not in saved and "sensor.bought" not in saved
+        saved = await storage(hass, entry).async_load()
+
+        def leaves(value):
+            if isinstance(value, dict):
+                for key, child in value.items():
+                    yield key
+                    yield from leaves(child)
+            elif isinstance(value, list):
+                for child in value:
+                    yield from leaves(child)
+            else:
+                yield str(value)
+
+        for payload in (saved, report):
+            assert not set(leaves(payload)).intersection(
+                {
+                    "grid_import",
+                    "grid_export",
+                    "sensor.bought",
+                    "sensor.sold",
+                    "sensor.meter",
+                    "42000",
+                    "42060",
+                    "1000",
+                    "1200",
+                    "7000",
+                    "42",
+                    "42.06",
+                    "7",
+                    "1",
+                    "1.2",
+                }
+            )
+        initial = put.call_args
+        assert initial.kwargs["can_send"]()
         if disable:
             hass.config_entries.async_update_entry(entry, options=OPTS)
         await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
         await callbacks[-1](now + timedelta(minutes=6))
+        assert not initial.kwargs["can_send"]()
         assert put.call_count == 2
+        assert put.call_args.args[:2] == initial.args[:2]
         assert ("supply" in put.call_args.args[2]) != disable
         assert put.call_args.args[2]["kwh"] == 0.2
 
@@ -167,3 +202,57 @@ def test_daily_limit():
         point(tracker, start + timedelta(minutes=minute), minute, 0, 0)
     assert len(tracker.intervals) == 288
     assert sum(i[3] for i in tracker.intervals) == 1440
+
+
+def test_unmatched_reset():
+    tracker = Solar()
+    at = dt_util.utcnow()
+    point(tracker, at, 0, 10, 0)
+    tracker.update(
+        at + timedelta(seconds=20), [(at, 0), (at + timedelta(seconds=20), 0), (at, 0)]
+    )
+    point(tracker, at + timedelta(seconds=30), 20, 12, 0)
+    assert not tracker.intervals
+    point(tracker, at + timedelta(seconds=60), 30, 14, 0)
+    assert tracker.intervals[0][2:] == (2, 8)
+
+
+async def test_consent_withdrawn_during_token_renewal():
+    allowed = True
+
+    async def renew():
+        nonlocal allowed
+        allowed = False
+        return "renewed"
+
+    session = Mock()
+    client = RunstenClient(session, "https://example.test", renew, hosted=True)
+    await client.put_session("garage", "key", {"supply": {}}, can_send=lambda: allowed)
+    session.request.assert_not_called()
+
+
+async def test_pairing_survives_solar_retry(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry()
+    await setup(hass, entry)
+    options = hass.config_entries.options
+    flow = await options.async_init(entry.entry_id)
+    values = {
+        k: v for k, v in SOLAR.items() if k not in ("place", "instance", "paired")
+    }
+    values["track_location"] = False
+    secret = "a" * 64
+    code = OPTS["place"] + "." + OPTS["place"] + "." + secret
+    invalid = await options.async_configure(
+        flow["flow_id"], {**values, "pairing": code}
+    )
+    assert invalid["errors"] == {"estimate_solar": "solar_sensors"}
+    assert secret not in str(invalid)
+    with patch.object(
+        RunstenClient, "pair_installation", new_callable=AsyncMock
+    ) as pair:
+        await options.async_configure(
+            flow["flow_id"], {**values, "estimate_solar": False}
+        )
+        await hass.async_block_till_done()
+        pair.assert_awaited_once_with(OPTS["place"], OPTS["place"], secret)

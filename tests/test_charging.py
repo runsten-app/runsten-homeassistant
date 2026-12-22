@@ -144,7 +144,10 @@ async def test_retry(hass, aioclient_mock):
         await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done()
         await callbacks[-1](now + timedelta(minutes=6))
-        assert put.call_count == 2 and put.call_args_list[0] == put.call_args_list[1]
+        assert (
+            put.call_count == 2
+            and put.call_args_list[0].args == put.call_args_list[1].args
+        )
         assert not (await storage(hass, entry).async_load())["pending"]
 
 

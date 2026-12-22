@@ -13,6 +13,7 @@ class Solar:
     def __init__(self):
         """Start without a baseline."""
         self.previous = None
+        self.latest = None
         self.intervals = []
 
     def update(self, at, samples):
@@ -22,6 +23,13 @@ class Solar:
             return
         times = tuple(t for t, _ in samples)
         values = tuple(v for _, v in samples)
+        # A reset can be followed by a catch-up before the other meters report.
+        # Compare every update, including samples too far apart to allocate.
+        if self.latest and any(
+            v < old for v, old in zip(values, self.latest, strict=True)
+        ):
+            self.previous = None
+        self.latest = values
         if max(times) > at or at - min(times) > MAX_SKEW:
             return
         before = self.previous

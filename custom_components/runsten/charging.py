@@ -214,10 +214,13 @@ async def _track(hass, entry, client, store, needs_pairing):
         (opts["grid_import"], opts["grid_export"]) if opts.get("estimate_solar") else ()
     )
 
-    def estimate(at):
+    def estimate(at, event=None):
         samples = []
         for entity in (opts["meter"], *grid):
             state = meter if entity == opts["meter"] else hass.states.get(entity)
+            if event and entity == event.data["entity_id"]:
+                # A newer state may already have overwritten a short-lived reset.
+                state = event.data["new_state"]
             reading = sample(state)
             if (
                 state is None
@@ -322,10 +325,7 @@ async def _track(hass, entry, client, store, needs_pairing):
             at = event.time_fired
             if event.data["entity_id"] in grid:
                 if solar and not closing:
-                    if sample(event.data["new_state"]) is None:
-                        solar.previous = None
-                    else:
-                        estimate(at)
+                    estimate(at, event)
                 return
             cable = event.data["entity_id"] == opts["plug"]
             was_closing = closing
@@ -415,6 +415,7 @@ async def _track(hass, entry, client, store, needs_pairing):
                     "charger": opts["instance"],
                     "method": "counter_delta",
                 },
+                can_send=lambda: not stopped and entry.options is opts,
             )
         except RunstenAuthError:
             if not stopped and entry.options is opts:

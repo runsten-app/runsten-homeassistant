@@ -147,7 +147,9 @@ The household counters stay in Home Assistant. Runsten applies tariffs and
 calculates savings when the split and prices are complete.
 
 Turn the option off to remove estimates from queued reports and keep sharing
-session totals. Reports already received by Runsten are unchanged.
+session totals. Acknowledged reports stay unchanged. If Runsten saved a report
+but its acknowledgment was lost, retrying after opt-out replaces that same
+report with the total alone and removes the earlier estimate.
 
 ## Entities
 
