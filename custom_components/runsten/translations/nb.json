@@ -84,12 +84,16 @@
           "share_sessions": "Del fullførte ladeøkter",
           "meter": "Samlet energimåler for laderen",
           "plug": "Kabel tilkoblet",
-          "pairing": "Paringskode"
+          "pairing": "Paringskode",
+          "estimate_solar": "Beregn solandelen lokalt",
+          "grid_import": "Strøm fra nettet (akkumulert)",
+          "grid_export": "Strøm til nettet (akkumulert)"
         },
         "data_description": {
           "track_location": "En enhetssporing for hvert kjøretøy, på siste kjente posisjon. Når det er slått av, fjernes sporingene.",
           "share_sessions": "Send start, slutt og energi til Runsten etter frakobling uten husholdningens historikk. Slå av for å stoppe og slette ventende økter.",
-          "pairing": "Koble til Runsten via HTTPS for å dele ladeøkter. Opprett en ny kode under Ladeinstallasjoner i Runsten-innstillingene og lim den inn i integrasjonsalternativene."
+          "pairing": "Koble til Runsten via HTTPS for å dele ladeøkter. Opprett en ny kode under Ladeinstallasjoner i Runsten-innstillingene og lim den inn i integrasjonsalternativene.",
+          "estimate_solar": "Aktiver bare med én lader og solceller, uten hjemmebatteri eller annen strømproduksjon. Når kabelen kobles fra, sendes beregnede kWh fra nettet og sola. Målingene for boligen blir her."
         }
       }
     },
@@ -97,7 +101,8 @@
       "https_required": "Koble til Runsten via HTTPS for å dele ladeøkter.",
       "destination": "Opprett en ny kode under Ladeinstallasjoner i Runsten-innstillingene og lim den inn i integrasjonsalternativene.",
       "sensors": "Velg begge sensorene fra samme lader.",
-      "duplicate": "Denne måleren eller kabelsensoren er allerede i bruk."
+      "duplicate": "Denne måleren eller kabelsensoren er allerede i bruk.",
+      "solar_sensors": "Velg tre ulike kumulative målere for lading, uttak og innmating."
     }
   },
   "entity": {

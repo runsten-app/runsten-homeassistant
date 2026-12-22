@@ -121,6 +121,34 @@ or a lost cable signal discards that uncertain session. Sharing starts at the ne
 observed connection. Check totals against the charger’s independent session counter,
 including overnight and paused sessions.
 
+### Estimate solar charging locally
+
+After pairing, enable **Estimate solar charging locally** only for one dedicated
+charger with solar panels, no home battery and no other generator. Select separate
+cumulative **grid import** and **grid export** counters for the whole property,
+including the charger. Do not select production, household consumption, a signed
+net meter or a daily balance. All three energy sensors must report totals in Wh,
+kWh or MWh with the state class `total` or `total_increasing`. Use fine-grained
+meters that report even when unchanged. Coarse rounding or delayed updates can
+distort the estimate. Disable this option if the installation changes.
+
+The house gets priority for solar energy. If the charger adds 200 Wh while the
+site imports 60 Wh and exports nothing, the estimate assigns 60 Wh to the grid
+and 140 Wh to solar. Import above 200 Wh cannot increase the charger's share.
+Exported electricity has already left the property and is never counted as charging.
+
+All three counters must report within 10 seconds of one another, at most
+90 seconds between matched sets. Missing readings, counter resets and intervals
+with both import and export leave energy unattributed. Late charger updates
+after unplugging only affect the total. A partial charger session has no split.
+Runsten receives only estimated grid and solar kWh for the charger, grouped
+into up to 288 intervals per session, along with the ordinary completed report.
+The household counters stay in Home Assistant. Runsten applies tariffs and
+calculates savings when the split and prices are complete.
+
+Turn the option off to remove estimates from queued reports and keep sharing
+session totals. Reports already received by Runsten are unchanged.
+
 ## Entities
 
 | Entity | Type | Notes |

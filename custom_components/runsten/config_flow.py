@@ -284,6 +284,13 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 EntitySelectorConfig(domain="binary_sensor")
             ),
             vol.Optional("pairing"): TOKEN_SELECTOR,
+            vol.Optional("estimate_solar"): bool,
+            vol.Optional("grid_import"): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="energy")
+            ),
+            vol.Optional("grid_export"): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="energy")
+            ),
         }
         errors = {}
         if user_input is not None:
@@ -291,6 +298,27 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 return self.async_create_entry(
                     data={CONF_TRACK_LOCATION: user_input[CONF_TRACK_LOCATION]}
                 )
+            if user_input.get("estimate_solar"):
+                counters = [
+                    user_input.get(k) for k in ("meter", "grid_import", "grid_export")
+                ]
+                if (
+                    not all(counters)
+                    or len(set(counters)) != 3
+                    or any(
+                        (state := self.hass.states.get(entity)) is None
+                        or state.attributes.get("state_class")
+                        not in ("total", "total_increasing")
+                        or state.attributes.get("unit_of_measurement")
+                        not in ("Wh", "kWh", "MWh")
+                        or state.attributes.get("device_class") != "energy"
+                        for entity in counters
+                    )
+                ):
+                    errors["estimate_solar"] = "solar_sensors"
+            else:
+                user_input.pop("grid_import", None)
+                user_input.pop("grid_export", None)
             code = user_input.pop("pairing", "").strip()
             same = current.get("paired") and all(
                 current.get(k) == user_input.get(k) for k in ("meter", "plug")
