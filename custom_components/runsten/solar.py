@@ -35,6 +35,10 @@ class Solar:
         before = self.previous
         if before and any(t <= old for t, old in zip(times, before[1], strict=True)):
             return
+        # The grid reports can arrive a few seconds later. Date the energy
+        # at the charger sample, keeping the initial baseline at plug-in.
+        if before:
+            at = times[0]
         self.previous = at, times, values
         if not before or at <= before[0] or at - before[0] > MAX_GAP:
             return

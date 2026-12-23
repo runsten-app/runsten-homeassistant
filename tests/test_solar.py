@@ -111,6 +111,13 @@ async def test_delivery(hass, aioclient_mock, disable):
         supply = report["supply"]
         assert supply["method"] == "estimated"
         (interval,) = supply["intervals"]
+        (period,) = report["periods"]
+        assert (
+            period["started_at"]
+            <= interval["started_at"]
+            < interval["ended_at"]
+            <= period["ended_at"]
+        )
         assert (interval["grid_kwh"], interval["solar_kwh"]) == (0.06, 0.14)
         assert (
             report["started_at"]

@@ -105,6 +105,18 @@ Home Assistant sends the plug-in and unplug times, charger energy in kWh, resolu
 coverage, place and stable identifiers. Runsten matches the vehicle. No live readings,
 household history or charger commands are sent. Completed reports retry after outages.
 
+When the meter reports frequently enough, the same report includes the start, end
+and metered kWh of each delivery period. Consecutive increases form one period.
+An unchanged reading separates periods, so a scheduled pause can be distinguished
+from a continuous charge. The times reflect meter reports and can differ from the
+actual start or stop by a polling interval. No power sensor is required.
+
+If an increase spans more than 90 seconds between reports, the baseline is stale,
+or the session would exceed 512 periods, Home Assistant sends the plug-in total
+without a breakdown. Partial sessions also omit periods. If an older Runsten
+server explicitly rejects the new field as unknown, the next upload retries the
+same session without periods, preserving its total and any solar estimate.
+
 If Runsten rejects an individual report as invalid, Home Assistant keeps it locally
 and lists the affected installation IDs in **Settings → Repairs**. The installation
 ID is the middle part of the pairing code. Never share the full code. Each ID

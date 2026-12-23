@@ -138,6 +138,14 @@ async def test_retry(hass, aioclient_mock):
         await hass.async_block_till_done()
         await callbacks[-1](now + timedelta(seconds=121))
         assert put.call_args.args[2]["kwh"] == 2.4
+        report = put.call_args.args[2]
+        assert report["periods"] == [
+            {
+                "started_at": report["started_at"],
+                "ended_at": report["ended_at"],
+                "kwh": 2.4,
+            }
+        ]
         assert put.call_args.args[2]["coverage"] == "complete"
         assert put.call_args.args[2]["vehicle"] is None
         assert "sensor.meter" not in str(put.call_args)
@@ -349,7 +357,9 @@ async def test_event_at_closing_deadline(
 
     async def report(key, state, seconds):
         reading = SimpleNamespace(
-            state=state, attributes={"unit_of_measurement": "kWh"}
+            state=state,
+            attributes={"unit_of_measurement": "kWh"},
+            last_reported=ended + timedelta(seconds=seconds),
         )
         await changed(
             SimpleNamespace(

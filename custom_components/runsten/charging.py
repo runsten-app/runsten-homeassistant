@@ -23,9 +23,11 @@ from .api import (
     RunstenError,
     RunstenInvalidSessionError,
     RunstenNotFoundError,
+    RunstenPeriodsUnsupportedError,
     RunstenRateLimitedError,
 )
 from .const import CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION, DOMAIN
+from .delivery import MAX_GAP, Delivery
 from .solar import MAX_SKEW, Solar
 
 _LOGGER = logging.getLogger(__name__)
@@ -240,6 +242,7 @@ async def _track(hass, entry, client, store, needs_pairing):
         return
     data = _queue(saved, opts["instance"])
     solar = None
+    delivery = None
     grid = (
         (opts["grid_import"], opts["grid_export"]) if opts.get("estimate_solar") else ()
     )
@@ -336,19 +339,23 @@ async def _track(hass, entry, client, store, needs_pairing):
             pass
 
     def finish():
-        nonlocal closing, solar
+        nonlocal closing, solar, delivery
         ended, confirmed = closing
         closing = None
         if not confirmed:
             data["active"]["partial"] = True
         count = len(data["pending"])
         observe(data, "off", sample(meter), ended.isoformat())
-        if solar and len(data["pending"]) > count:
-            solar.attach(data["pending"][-1])
-        solar = None
+        if len(data["pending"]) > count:
+            report = data["pending"][-1]
+            if solar:
+                solar.attach(report)
+            if delivery:
+                delivery.attach(report)
+        solar = delivery = None
 
     async def changed(event):
-        nonlocal plug, meter, closing, solar
+        nonlocal plug, meter, closing, solar, delivery
         async with lock:
             if stopped or not current():
                 return
@@ -385,6 +392,8 @@ async def _track(hass, entry, client, store, needs_pairing):
                     meter = event.data["new_state"]
                     previous = data["active"].copy()
                     reading = sample(meter)
+                    if delivery:
+                        delivery.update(at, reading[0] if reading else None, ended)
                     observe(data, "on", reading, at.isoformat())
                     closing = (
                         ended,
@@ -403,9 +412,22 @@ async def _track(hass, entry, client, store, needs_pairing):
                 closing = (at, False)
             else:
                 starting = not data.get("active")
-                observe(
-                    data, plug.state if plug else None, sample(meter), at.isoformat()
-                )
+                reading = sample(meter)
+                observe(data, plug.state if plug else None, reading, at.isoformat())
+                if not data.get("active"):
+                    delivery = None
+                elif delivery and not cable:
+                    delivery.update(at, reading[0] if reading else None)
+                elif (
+                    delivery is None
+                    and reading
+                    and not meter.attributes.get("restored")
+                    and timedelta(0) <= at - meter.last_reported <= MAX_GAP
+                    and not Decimal(data["active"]["energy"])
+                ):
+                    # A sleeping meter may first confirm its plug-in value
+                    # during a scheduled pause, before any energy flowed.
+                    delivery = Delivery(at, reading[0])
                 if grid and data.get("active"):
                     if starting:
                         solar = Solar()
@@ -459,6 +481,13 @@ async def _track(hass, entry, client, store, needs_pairing):
                     entry, options={**entry.options, "paired": False}
                 )
                 needs_pairing()
+        except RunstenPeriodsUnsupportedError:
+            # Retry at the normal cadence, even across a restart. Keep the
+            # installation, key, total and any independent solar estimate.
+            async with lock:
+                if not stopped and current():
+                    data["pending"][0].pop("periods")
+                    await persist()
         except RunstenInvalidSessionError:
             async with lock:
                 if not stopped and current():
