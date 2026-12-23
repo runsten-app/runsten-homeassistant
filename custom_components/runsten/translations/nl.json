@@ -36,10 +36,12 @@
         "title": "Runsten heeft het toegangstoken geweigerd",
         "description": "Het toegangstoken van {url} is ingetrokken of verlopen. Plak een nieuw: in Runsten, Instellingen, API-toegang.",
         "data": {
-          "token": "Toegangstoken"
+          "token": "Toegangstoken",
+          "ca_cert": "CA-certificaat (PEM)"
         },
         "data_description": {
-          "token": "Begint met rst_."
+          "token": "Begint met rst_.",
+          "ca_cert": "Plak alleen het openbare basiscertificaat van uw eigen CA. Plak nooit een privésleutel."
         }
       },
       "reauth_oauth": {

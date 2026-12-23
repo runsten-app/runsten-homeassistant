@@ -36,10 +36,12 @@
         "title": "Runsten a refusé le jeton d'accès",
         "description": "Le jeton d'accès de {url} a été révoqué ou a expiré. Collez-en un nouveau : dans Runsten, Réglages, Accès à l'API.",
         "data": {
-          "token": "Jeton d'accès"
+          "token": "Jeton d'accès",
+          "ca_cert": "Certificat de l’autorité (PEM)"
         },
         "data_description": {
-          "token": "Commence par rst_."
+          "token": "Commence par rst_.",
+          "ca_cert": "Pour une autorité privée, collez uniquement son certificat racine public. Ne collez jamais de clé privée."
         }
       },
       "reauth_oauth": {

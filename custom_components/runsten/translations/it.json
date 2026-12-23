@@ -36,10 +36,12 @@
         "title": "Runsten ha rifiutato il token di accesso",
         "description": "Il token di accesso di {url} è stato revocato o è scaduto. Incollarne uno nuovo: in Runsten, Impostazioni, Accesso all’API.",
         "data": {
-          "token": "Token di accesso"
+          "token": "Token di accesso",
+          "ca_cert": "Certificato CA (PEM)"
         },
         "data_description": {
-          "token": "Inizia con rst_."
+          "token": "Inizia con rst_.",
+          "ca_cert": "Per una CA privata, incolla solo il certificato radice pubblico. Non incollare mai una chiave privata."
         }
       },
       "reauth_oauth": {

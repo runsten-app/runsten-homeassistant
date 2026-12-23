@@ -36,10 +36,12 @@
         "title": "Runsten avvisade åtkomsttoken",
         "description": "Åtkomsttoken för {url} har återkallats eller gått ut. Klistra in en ny: i Runsten, Inställningar, API-åtkomst.",
         "data": {
-          "token": "Åtkomsttoken"
+          "token": "Åtkomsttoken",
+          "ca_cert": "CA-certifikat (PEM)"
         },
         "data_description": {
-          "token": "Börjar med rst_."
+          "token": "Börjar med rst_.",
+          "ca_cert": "För en privat CA, klistra endast in det offentliga rotcertifikatet. Klistra aldrig in en privat nyckel."
         }
       },
       "reauth_oauth": {

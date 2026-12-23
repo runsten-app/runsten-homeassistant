@@ -36,10 +36,12 @@
         "title": "Runsten rechazó el token de acceso",
         "description": "El token de acceso de {url} fue revocado o ha caducado. Pegue uno nuevo: en Runsten, Configuración, Acceso a la API.",
         "data": {
-          "token": "Token de acceso"
+          "token": "Token de acceso",
+          "ca_cert": "Certificado de CA (PEM)"
         },
         "data_description": {
-          "token": "Empieza por rst_."
+          "token": "Empieza por rst_.",
+          "ca_cert": "Para una CA privada, pega solo su certificado raíz público. Nunca pegues una clave privada."
         }
       },
       "reauth_oauth": {

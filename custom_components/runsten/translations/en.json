@@ -36,10 +36,12 @@
         "title": "Runsten refused the access token",
         "description": "The access token of {url} was revoked or has expired. Paste a new one: in Runsten, Settings, API access.",
         "data": {
-          "token": "Access token"
+          "token": "Access token",
+          "ca_cert": "CA certificate (PEM)"
         },
         "data_description": {
-          "token": "Starts with rst_."
+          "token": "Starts with rst_.",
+          "ca_cert": "For a private CA, paste its public root certificate only. Never paste a private key."
         }
       },
       "reauth_oauth": {

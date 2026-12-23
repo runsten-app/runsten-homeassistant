@@ -64,7 +64,13 @@ field empty to use Home Assistant’s usual trust settings. No file mount is nee
 If the root changes, choose **Reconfigure** on the existing integration entry.
 Replace the certificate or clear the field to return to the default trust settings.
 Home Assistant tests the connection before saving. Keeping the same entry preserves
-your charger pairing and pending reports.
+your charger pairing and pending reports when only the CA changes. Wait until the
+current session has been finalized before saving. Reloading the entry discards an
+unfinished session, even if you have already unplugged the car.
+
+If the saved token is also rejected, enter the new token and certificate together
+when prompted. Replacing the token resets charging consent and clears queued reports
+because the new token may belong to another account. Pair the charger again to resume sharing.
 
 ## Optional charging measurements
 

@@ -36,10 +36,12 @@
         "title": "Runsten hat das Zugriffstoken abgelehnt",
         "description": "Das Zugriffstoken von {url} wurde widerrufen oder ist abgelaufen. Fügen Sie ein neues ein: in Runsten unter Einstellungen, API-Zugriff.",
         "data": {
-          "token": "Zugriffstoken"
+          "token": "Zugriffstoken",
+          "ca_cert": "CA-Zertifikat (PEM)"
         },
         "data_description": {
-          "token": "Beginnt mit rst_."
+          "token": "Beginnt mit rst_.",
+          "ca_cert": "Bei einer privaten CA nur das öffentliche Stammzertifikat einfügen. Niemals einen privaten Schlüssel einfügen."
         }
       },
       "reauth_oauth": {

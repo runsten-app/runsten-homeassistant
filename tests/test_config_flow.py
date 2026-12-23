@@ -27,7 +27,15 @@ from custom_components.runsten.const import (
     SECTION_ADVANCED,
 )
 
-from .conftest import HOSTED, TOKEN, URL, hosted_entry, mock_hosted, setup
+from .conftest import (
+    HOSTED,
+    TOKEN,
+    URL,
+    account as hosted_account,
+    hosted_entry,
+    mock_hosted,
+    setup,
+)
 
 
 def _input(token: str = TOKEN, url: str = URL) -> dict:
@@ -195,7 +203,7 @@ async def test_private_ca(hass: HomeAssistant, socket_enabled: None) -> None:
         ca.issue_cert("wrong.example.org").configure_cert(tls)
         result = await start_reauth_flow(hass, entry)
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_TOKEN: "rst_new"}
+            result["flow_id"], {CONF_TOKEN: "rst_new", CONF_CA_CERT: pem}
         )
         assert result["errors"] == {"base": "invalid_certificate"}
     finally:
@@ -253,3 +261,53 @@ async def test_rotate_ca(
     await hass.async_block_till_done()
     assert CONF_CA_CERT not in entry.data
     assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_custom_hosted_api_rejects_ca(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    base = "https://runsten.example.org"
+    aioclient_mock.get(
+        base + "/api/cloud/homeassistant/account", json=hosted_account("plus")
+    )
+    data = _input(url=base)
+    data[SECTION_ADVANCED][CONF_CA_CERT] = trustme.CA().cert_pem.bytes().decode()
+    result = await hass.config_entries.flow.async_configure(await _start(hass), data)
+    assert result["errors"] == {"base": "ca_requires_self_hosted"}
+
+
+async def test_rotate_ca_and_token(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    base = "https://runsten.example.org"
+    old = trustme.CA().cert_pem.bytes().decode().strip()
+    new = trustme.CA().cert_pem.bytes().decode().strip()
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_URL: base, CONF_TOKEN: TOKEN, CONF_HOSTED: False, CONF_CA_CERT: old},
+        options={CONF_TRACK_LOCATION: False, "share_power": True},
+    )
+    entry.add_to_hass(hass)
+    endpoint = base + "/api/cloud/homeassistant/account"
+    aioclient_mock.get(endpoint, status=401)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CA_CERT: new}
+    )
+    assert result["step_id"] == "reauth_confirm"
+    assert result["data_schema"].schema[CONF_CA_CERT].config["multiline"]
+    data = {CONF_TOKEN: "rst_new", CONF_CA_CERT: new}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], data)
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert entry.data[CONF_CA_CERT] == old
+    assert entry.data[CONF_TOKEN] == TOKEN
+    assert entry.options["share_power"]
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(endpoint, status=404)
+    aioclient_mock.get(base + "/api/v1/vehicles", json={"items": []})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], data)
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.data[CONF_CA_CERT] == new
+    assert entry.data[CONF_TOKEN] == "rst_new"
+    assert entry.options == {CONF_TRACK_LOCATION: False}

@@ -36,10 +36,12 @@
         "title": "Runsten avviste tilgangstokenet",
         "description": "Tilgangstokenet for {url} er tilbakekalt eller har utløpt. Lim inn et nytt: i Runsten, Innstillinger, API-tilgang.",
         "data": {
-          "token": "Tilgangstoken"
+          "token": "Tilgangstoken",
+          "ca_cert": "CA-sertifikat (PEM)"
         },
         "data_description": {
-          "token": "Starter med rst_."
+          "token": "Starter med rst_.",
+          "ca_cert": "For en privat CA, lim bare inn det offentlige rotsertifikatet. Lim aldri inn en privat nøkkel."
         }
       },
       "reauth_oauth": {
