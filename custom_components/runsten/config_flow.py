@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import logging
+import ssl
 from typing import Any
 from uuid import UUID
 
@@ -45,12 +46,15 @@ from homeassistant.helpers.selector import (
 from .api import (
     TOKEN_PREFIX,
     RunstenAuthError,
+    RunstenCertificateError,
     RunstenClient,
     RunstenError,
     async_detect,
+    private_context,
 )
 from .charging import session_options
 from .const import (
+    CONF_CA_CERT,
     CONF_HOSTED,
     CONF_TRACK_LOCATION,
     DEFAULT_TRACK_LOCATION,
@@ -71,6 +75,9 @@ TOKEN_SCHEMA = vol.Schema(
                 {
                     vol.Required(CONF_URL, default=DEFAULT_URL): TextSelector(
                         TextSelectorConfig(type=TextSelectorType.URL)
+                    ),
+                    vol.Optional(CONF_CA_CERT): TextSelector(
+                        TextSelectorConfig(multiline=True)
                     ),
                 }
             ),
@@ -172,16 +179,22 @@ class RunstenConfigFlow(
         if user_input is not None:
             token = user_input[CONF_TOKEN].strip()
             url = normalize_url(user_input[SECTION_ADVANCED][CONF_URL])
+            pem = user_input[SECTION_ADVANCED].get(CONF_CA_CERT, "").strip()
             if url is None:
                 errors["base"] = "invalid_url"
+            elif pem and (
+                URL(url).scheme != "https" or URL(url).host == URL(DEFAULT_URL).host
+            ):
+                errors["base"] = "ca_requires_self_hosted"
             else:
                 self._async_abort_entries_match({CONF_URL: url, CONF_TOKEN: token})
-                client = await self._async_check(url, token, errors)
+                client = await self._async_check(url, token, errors, pem)
                 if client is not None:
                     return self.async_create_entry(
                         title=URL(url).host or url,
                         data={
                             CONF_URL: url,
+                            **({CONF_CA_CERT: pem} if pem else {}),
                             CONF_TOKEN: token,
                             CONF_HOSTED: client.hosted,
                         },
@@ -230,7 +243,9 @@ class RunstenConfigFlow(
         errors: dict[str, str] = {}
         if user_input is not None:
             token = user_input[CONF_TOKEN].strip()
-            client = await self._async_check(entry.data[CONF_URL], token, errors)
+            client = await self._async_check(
+                entry.data[CONF_URL], token, errors, entry.data.get(CONF_CA_CERT)
+            )
             if client is not None:
                 # A replacement personal token can belong to another account.
                 # Require fresh consent before sending anything to that account.
@@ -251,17 +266,39 @@ class RunstenConfigFlow(
         )
 
     async def _async_check(
-        self, url: str, token: str, errors: dict[str, str]
+        self, url: str, token: str, errors: dict[str, str], pem: str | None
     ) -> RunstenClient | None:
         """Read the instance with the token; the client, or None with the error set."""
         if not token.startswith(TOKEN_PREFIX):
             errors[CONF_TOKEN] = "invalid_token"
             return None
         try:
-            return await async_detect(async_get_clientsession(self.hass), url, token)
+            context = (
+                await self.hass.async_add_executor_job(private_context, pem)
+                if pem
+                else None
+            )
+        except (ValueError, ssl.SSLError):
+            errors["base"] = "invalid_ca"
+            return None
+        try:
+            return await async_detect(
+                async_get_clientsession(self.hass), url, token, context
+            )
+        except RunstenCertificateError as err:
+            cause = err.__cause__
+            detail = getattr(cause, "certificate_error", None)
+            self.logger.debug(
+                "TLS verification failed: %s",
+                getattr(detail, "verify_message", "unknown reason"),
+            )
+            errors["base"] = "invalid_certificate"
         except RunstenAuthError:
             errors["base"] = "invalid_auth"
-        except RunstenError:
+        except RunstenError as err:
+            self.logger.debug(
+                "Runsten connection failed: %s", type(err.__cause__ or err).__name__
+            )
             errors["base"] = "cannot_connect"
         return None
 

@@ -22,10 +22,12 @@
           "advanced": {
             "name": "Geavanceerde instellingen",
             "data": {
-              "url": "Runsten-URL"
+              "url": "Runsten-URL",
+              "ca_cert": "CA-certificaat (PEM)"
             },
             "data_description": {
-              "url": "Behoud {default_url}, tenzij u Runsten zelf host: geef dan het adres van uw instantie op."
+              "url": "Behoud {default_url}, tenzij u Runsten zelf host: geef dan het adres van uw instantie op.",
+              "ca_cert": "Plak alleen het openbare basiscertificaat van uw eigen CA. Plak nooit een privésleutel."
             }
           }
         }
@@ -53,7 +55,10 @@
       "invalid_auth": "Runsten heeft het toegangstoken geweigerd: het is misschien ingetrokken of verlopen.",
       "cannot_connect": "Runsten is op dit adres niet bereikbaar.",
       "invalid_token": "Een toegangstoken van Runsten begint met rst_.",
-      "invalid_url": "Dit is geen geldig adres."
+      "invalid_url": "Dit is geen geldig adres.",
+      "invalid_certificate": "Kan het servercertificaat niet verifiëren. Controleer het adres, de geldigheidsduur en de uitgevende CA.",
+      "invalid_ca": "Plak één geldig CA-certificaat in PEM-formaat.",
+      "ca_requires_self_hosted": "Een eigen CA vereist het HTTPS-adres van een zelfgehoste instantie."
     },
     "abort": {
       "already_configured": "Dit account is al verbonden.",

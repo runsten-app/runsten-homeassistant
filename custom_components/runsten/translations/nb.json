@@ -22,10 +22,12 @@
           "advanced": {
             "name": "Avanserte innstillinger",
             "data": {
-              "url": "Runsten-URL"
+              "url": "Runsten-URL",
+              "ca_cert": "CA-sertifikat (PEM)"
             },
             "data_description": {
-              "url": "Behold {default_url}, med mindre du drifter Runsten selv: da adressen til instansen din."
+              "url": "Behold {default_url}, med mindre du drifter Runsten selv: da adressen til instansen din.",
+              "ca_cert": "For en privat CA, lim bare inn det offentlige rotsertifikatet. Lim aldri inn en privat nøkkel."
             }
           }
         }
@@ -53,7 +55,10 @@
       "invalid_auth": "Runsten avviste tilgangstokenet: det kan være tilbakekalt eller utløpt.",
       "cannot_connect": "Fikk ikke kontakt med Runsten på denne adressen.",
       "invalid_token": "Et tilgangstoken for Runsten starter med rst_.",
-      "invalid_url": "Dette er ikke en gyldig adresse."
+      "invalid_url": "Dette er ikke en gyldig adresse.",
+      "invalid_certificate": "Kunne ikke bekrefte serversertifikatet. Sjekk adressen, gyldighetsperioden og utstedende CA.",
+      "invalid_ca": "Lim inn ett gyldig CA-sertifikat i PEM-format.",
+      "ca_requires_self_hosted": "En egen CA krever HTTPS-adressen til en instans du drifter selv."
     },
     "abort": {
       "already_configured": "Denne kontoen er allerede koblet til.",

@@ -22,10 +22,12 @@
           "advanced": {
             "name": "Configuración avanzada",
             "data": {
-              "url": "URL de Runsten"
+              "url": "URL de Runsten",
+              "ca_cert": "Certificado de CA (PEM)"
             },
             "data_description": {
-              "url": "Conserve {default_url}, salvo que aloje Runsten usted mismo: en ese caso, la dirección de su instancia."
+              "url": "Conserve {default_url}, salvo que aloje Runsten usted mismo: en ese caso, la dirección de su instancia.",
+              "ca_cert": "Para una CA privada, pega solo su certificado raíz público. Nunca pegues una clave privada."
             }
           }
         }
@@ -53,7 +55,10 @@
       "invalid_auth": "Runsten rechazó el token de acceso: puede que esté revocado o haya caducado.",
       "cannot_connect": "No se pudo conectar con Runsten en esta dirección.",
       "invalid_token": "Un token de acceso de Runsten empieza por rst_.",
-      "invalid_url": "Esta dirección no es válida."
+      "invalid_url": "Esta dirección no es válida.",
+      "invalid_certificate": "No se pudo verificar el certificado del servidor. Comprueba la dirección, la vigencia y la CA emisora.",
+      "invalid_ca": "Pega un solo certificado de CA válido en formato PEM.",
+      "ca_requires_self_hosted": "Una CA personalizada requiere la dirección HTTPS de una instancia alojada por ti."
     },
     "abort": {
       "already_configured": "Esta cuenta ya está conectada.",

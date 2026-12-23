@@ -52,6 +52,15 @@ Choose **Use an access token**, open **Advanced settings** in the form and repla
 address, then paste a token of that instance. The integration reads the instance's API,
 `/api/v1`, with the same entities; there is no offer and no repair.
 
+If your server uses a private certificate authority (for example, Caddy with
+`tls internal`), use the HTTPS address listed in the server certificate. In
+**Advanced settings**, paste the issuing authority’s public root certificate
+(Caddy’s `root.crt`) into **CA certificate (PEM)**, including the BEGIN and END
+lines. Get it directly from your server. Never paste a private key. Home Assistant
+stores this certificate with the entry and trusts only that CA for this connection.
+It still checks the server name or IP address and certificate validity. Leave the
+field empty to use Home Assistant’s usual trust settings. No file mount is needed.
+
 ## Optional charging measurements
 
 Connect to a server that supports charging measurements over HTTPS. HTTP connections can still read vehicle data. In the integration’s options, enable

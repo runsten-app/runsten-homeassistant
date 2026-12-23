@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
+import ssl
+
 import aiohttp
-from homeassistant.config_entries import SOURCE_USER
+from aiohttp import web
+from aiohttp.test_utils import TestServer
+from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.const import CONF_TOKEN, CONF_URL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import start_reauth_flow
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+import trustme
 
 from custom_components.runsten.const import (
+    CONF_CA_CERT,
     CONF_HOSTED,
     CONF_TRACK_LOCATION,
     DOMAIN,
@@ -145,3 +153,72 @@ async def test_options(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options == {CONF_TRACK_LOCATION: False}
+
+
+async def test_private_ca(hass: HomeAssistant, socket_enabled: None) -> None:
+    """Verify a local HTTPS server during detection, setup and reauthentication."""
+    ca = trustme.CA()
+    pem = ca.cert_pem.bytes().decode().strip()
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    valid = ca.issue_cert("127.0.0.1")
+    valid.configure_cert(tls)
+    app = web.Application()
+    tokens = []
+
+    async def vehicles(request):
+        tokens.append(request.headers["Authorization"])
+        return web.json_response({"items": []})
+
+    app.router.add_get("/api/v1/vehicles", vehicles)
+    server = TestServer(app)
+    await server.start_server(ssl=tls)
+    # Debug mode reports expected client handshake refusals as server errors.
+    loop = asyncio.get_running_loop()
+    debug = loop.get_debug()
+    loop.set_debug(False)
+    try:
+        url = str(server.make_url("/"))
+        flow = await _start(hass)
+        data = _input(url=url)
+        result = await hass.config_entries.flow.async_configure(flow, data)
+        assert result["errors"] == {"base": "invalid_certificate"}
+        assert not tokens
+        data[SECTION_ADVANCED][CONF_CA_CERT] = pem
+        result = await hass.config_entries.flow.async_configure(flow, data)
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        entry = result["result"]
+        await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.LOADED
+        assert entry.data[CONF_CA_CERT] == pem
+        assert tokens == [f"Bearer {TOKEN}"] * len(tokens)
+        assert len(tokens) >= 2
+
+        ca.issue_cert("wrong.example.org").configure_cert(tls)
+        result = await start_reauth_flow(hass, entry)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_TOKEN: "rst_new"}
+        )
+        assert result["errors"] == {"base": "invalid_certificate"}
+        valid.configure_cert(tls)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_TOKEN: "rst_new"}
+        )
+        assert result["reason"] == "reauth_successful"
+        await hass.async_block_till_done()
+        assert tokens[-1] == "Bearer rst_new"
+    finally:
+        await server.close()
+        loop.set_debug(debug)
+
+
+async def test_invalid_ca(hass: HomeAssistant) -> None:
+    flow = await _start(hass)
+    for url, error in [
+        (URL, "ca_requires_self_hosted"),
+        ("http://example.org", "ca_requires_self_hosted"),
+        ("https://example.org", "invalid_ca"),
+    ]:
+        data = _input(url=url)
+        data[SECTION_ADVANCED][CONF_CA_CERT] = "bad certificate"
+        result = await hass.config_entries.flow.async_configure(flow, data)
+        assert result["errors"] == {"base": error}

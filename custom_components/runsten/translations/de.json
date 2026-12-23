@@ -22,10 +22,12 @@
           "advanced": {
             "name": "Erweiterte Einstellungen",
             "data": {
-              "url": "Runsten-URL"
+              "url": "Runsten-URL",
+              "ca_cert": "CA-Zertifikat (PEM)"
             },
             "data_description": {
-              "url": "Behalten Sie {default_url}, außer Sie hosten Runsten selbst: dann die Adresse Ihrer Instanz."
+              "url": "Behalten Sie {default_url}, außer Sie hosten Runsten selbst: dann die Adresse Ihrer Instanz.",
+              "ca_cert": "Bei einer privaten CA nur das öffentliche Stammzertifikat einfügen. Niemals einen privaten Schlüssel einfügen."
             }
           }
         }
@@ -53,7 +55,10 @@
       "invalid_auth": "Runsten hat das Zugriffstoken abgelehnt: Es wurde vielleicht widerrufen oder ist abgelaufen.",
       "cannot_connect": "Runsten ist unter dieser Adresse nicht erreichbar.",
       "invalid_token": "Ein Runsten-Zugriffstoken beginnt mit rst_.",
-      "invalid_url": "Das ist keine gültige Adresse."
+      "invalid_url": "Das ist keine gültige Adresse.",
+      "invalid_certificate": "Das Serverzertifikat konnte nicht geprüft werden. Adresse, Gültigkeit und ausstellende CA prüfen.",
+      "invalid_ca": "Ein einzelnes gültiges CA-Zertifikat im PEM-Format einfügen.",
+      "ca_requires_self_hosted": "Eine eigene CA erfordert die HTTPS-Adresse einer selbst gehosteten Instanz."
     },
     "abort": {
       "already_configured": "Dieses Konto ist bereits verbunden.",

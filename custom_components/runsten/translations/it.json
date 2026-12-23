@@ -22,10 +22,12 @@
           "advanced": {
             "name": "Impostazioni avanzate",
             "data": {
-              "url": "URL di Runsten"
+              "url": "URL di Runsten",
+              "ca_cert": "Certificato CA (PEM)"
             },
             "data_description": {
-              "url": "Lasciare {default_url}, a meno che Runsten non sia in self-hosting: in tal caso, l’indirizzo dell’istanza."
+              "url": "Lasciare {default_url}, a meno che Runsten non sia in self-hosting: in tal caso, l’indirizzo dell’istanza.",
+              "ca_cert": "Per una CA privata, incolla solo il certificato radice pubblico. Non incollare mai una chiave privata."
             }
           }
         }
@@ -53,7 +55,10 @@
       "invalid_auth": "Runsten ha rifiutato il token di accesso: potrebbe essere stato revocato o essere scaduto.",
       "cannot_connect": "Impossibile raggiungere Runsten a questo indirizzo.",
       "invalid_token": "Un token di accesso di Runsten inizia con rst_.",
-      "invalid_url": "Questo non è un indirizzo valido."
+      "invalid_url": "Questo non è un indirizzo valido.",
+      "invalid_certificate": "Impossibile verificare il certificato del server. Controlla l’indirizzo, la validità e la CA emittente.",
+      "invalid_ca": "Incolla un solo certificato CA valido in formato PEM.",
+      "ca_requires_self_hosted": "Una CA personalizzata richiede l’indirizzo HTTPS di un’istanza ospitata in proprio."
     },
     "abort": {
       "already_configured": "Questo account è già collegato.",

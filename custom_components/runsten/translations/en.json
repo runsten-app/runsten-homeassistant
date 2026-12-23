@@ -22,10 +22,12 @@
           "advanced": {
             "name": "Advanced settings",
             "data": {
-              "url": "Runsten URL"
+              "url": "Runsten URL",
+              "ca_cert": "CA certificate (PEM)"
             },
             "data_description": {
-              "url": "Keep {default_url}, unless you host Runsten yourself: then your instance's address."
+              "url": "Keep {default_url}, unless you host Runsten yourself: then your instance's address.",
+              "ca_cert": "For a private CA, paste its public root certificate only. Never paste a private key."
             }
           }
         }
@@ -53,7 +55,10 @@
       "invalid_auth": "Runsten refused the access token: it may be revoked or expired.",
       "cannot_connect": "Could not reach Runsten at this address.",
       "invalid_token": "A Runsten access token starts with rst_.",
-      "invalid_url": "This is not a valid address."
+      "invalid_url": "This is not a valid address.",
+      "invalid_certificate": "Could not verify the server certificate. Check the address, validity dates and issuing CA.",
+      "invalid_ca": "Paste one valid PEM CA certificate.",
+      "ca_requires_self_hosted": "A custom CA requires a self-hosted HTTPS address."
     },
     "abort": {
       "already_configured": "This account is already connected.",
