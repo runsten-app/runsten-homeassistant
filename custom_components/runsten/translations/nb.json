@@ -22,10 +22,12 @@
           "advanced": {
             "name": "Avanserte innstillinger",
             "data": {
-              "url": "Runsten-URL"
+              "url": "Runsten-URL",
+              "ca_cert": "CA-sertifikat (PEM)"
             },
             "data_description": {
-              "url": "Behold {default_url}, med mindre du drifter Runsten selv: da adressen til instansen din."
+              "url": "Behold {default_url}, med mindre du drifter Runsten selv: da adressen til instansen din.",
+              "ca_cert": "For en privat CA, lim bare inn det offentlige rotsertifikatet. Lim aldri inn en privat nøkkel."
             }
           }
         }
@@ -34,10 +36,12 @@
         "title": "Runsten avviste tilgangstokenet",
         "description": "Tilgangstokenet for {url} er tilbakekalt eller har utløpt. Lim inn et nytt: i Runsten, Innstillinger, API-tilgang.",
         "data": {
-          "token": "Tilgangstoken"
+          "token": "Tilgangstoken",
+          "ca_cert": "CA-sertifikat (PEM)"
         },
         "data_description": {
-          "token": "Starter med rst_."
+          "token": "Starter med rst_.",
+          "ca_cert": "For en privat CA, lim bare inn det offentlige rotsertifikatet. Lim aldri inn en privat nøkkel."
         }
       },
       "reauth_oauth": {
@@ -47,13 +51,26 @@
       "reauth_charging": {
         "title": "Del ladedata",
         "description": "Logg inn på nytt for å la Home Assistant sende valgte data, som avsluttede ladeøkter eller ladeeffekt i sanntid."
+      },
+      "reconfigure": {
+        "title": "CA-sertifikat (PEM)",
+        "description": "Bytt ut det offentlige rotsertifikatet eller tøm feltet for å bruke standardinnstillingene i Home Assistant.",
+        "data": {
+          "ca_cert": "CA-sertifikat (PEM)"
+        },
+        "data_description": {
+          "ca_cert": "For en privat CA, lim bare inn det offentlige rotsertifikatet. Lim aldri inn en privat nøkkel."
+        }
       }
     },
     "error": {
       "invalid_auth": "Runsten avviste tilgangstokenet: det kan være tilbakekalt eller utløpt.",
       "cannot_connect": "Fikk ikke kontakt med Runsten på denne adressen.",
       "invalid_token": "Et tilgangstoken for Runsten starter med rst_.",
-      "invalid_url": "Dette er ikke en gyldig adresse."
+      "invalid_url": "Dette er ikke en gyldig adresse.",
+      "invalid_certificate": "Kunne ikke bekrefte serversertifikatet. Sjekk adressen, gyldighetsperioden og utstedende CA.",
+      "invalid_ca": "Lim inn ett gyldig CA-sertifikat i PEM-format.",
+      "ca_requires_self_hosted": "En egen CA krever HTTPS-adressen til en instans du drifter selv."
     },
     "abort": {
       "already_configured": "Denne kontoen er allerede koblet til.",
@@ -69,7 +86,8 @@
       "oauth_failed": "Tokenene fra Runsten kunne ikke hentes.",
       "oauth_timeout": "Tokenene fra Runsten kunne ikke hentes i tide.",
       "oauth_unauthorized": "Runsten avviste innloggingen.",
-      "missing_write": "Runsten ga ikke tillatelse til å sende lademålinger."
+      "missing_write": "Runsten ga ikke tillatelse til å sende lademålinger.",
+      "ca_requires_self_hosted": "En egen CA krever HTTPS-adressen til en instans du drifter selv."
     },
     "create_entry": {
       "default": "Koblet til Runsten."

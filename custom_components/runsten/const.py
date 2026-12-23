@@ -12,6 +12,7 @@ DEFAULT_URL: Final = "https://my.runsten.app"
 # instance is the hosted offer (its own API, detected when the entry is made) or a
 # self-hosted one (the core's API). An entry signed in with Runsten holds Home
 # Assistant's OAuth 2 data instead of the token: its implementation and its tokens.
+CONF_CA_CERT: Final = "ca_cert"
 CONF_HOSTED: Final = "hosted"
 SECTION_ADVANCED: Final = "advanced"
 

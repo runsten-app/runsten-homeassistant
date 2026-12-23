@@ -22,10 +22,12 @@
           "advanced": {
             "name": "Impostazioni avanzate",
             "data": {
-              "url": "URL di Runsten"
+              "url": "URL di Runsten",
+              "ca_cert": "Certificato CA (PEM)"
             },
             "data_description": {
-              "url": "Lasciare {default_url}, a meno che Runsten non sia in self-hosting: in tal caso, l’indirizzo dell’istanza."
+              "url": "Lasciare {default_url}, a meno che Runsten non sia in self-hosting: in tal caso, l’indirizzo dell’istanza.",
+              "ca_cert": "Per una CA privata, incolla solo il certificato radice pubblico. Non incollare mai una chiave privata."
             }
           }
         }
@@ -34,10 +36,12 @@
         "title": "Runsten ha rifiutato il token di accesso",
         "description": "Il token di accesso di {url} è stato revocato o è scaduto. Incollarne uno nuovo: in Runsten, Impostazioni, Accesso all’API.",
         "data": {
-          "token": "Token di accesso"
+          "token": "Token di accesso",
+          "ca_cert": "Certificato CA (PEM)"
         },
         "data_description": {
-          "token": "Inizia con rst_."
+          "token": "Inizia con rst_.",
+          "ca_cert": "Per una CA privata, incolla solo il certificato radice pubblico. Non incollare mai una chiave privata."
         }
       },
       "reauth_oauth": {
@@ -47,13 +51,26 @@
       "reauth_charging": {
         "title": "Condividi i dati di ricarica",
         "description": "Accedi di nuovo per consentire a Home Assistant di inviare i dati selezionati, come le sessioni concluse o la potenza di ricarica in tempo reale."
+      },
+      "reconfigure": {
+        "title": "Certificato CA (PEM)",
+        "description": "Sostituisci il certificato radice pubblico o svuota il campo per usare le impostazioni predefinite di Home Assistant.",
+        "data": {
+          "ca_cert": "Certificato CA (PEM)"
+        },
+        "data_description": {
+          "ca_cert": "Per una CA privata, incolla solo il certificato radice pubblico. Non incollare mai una chiave privata."
+        }
       }
     },
     "error": {
       "invalid_auth": "Runsten ha rifiutato il token di accesso: potrebbe essere stato revocato o essere scaduto.",
       "cannot_connect": "Impossibile raggiungere Runsten a questo indirizzo.",
       "invalid_token": "Un token di accesso di Runsten inizia con rst_.",
-      "invalid_url": "Questo non è un indirizzo valido."
+      "invalid_url": "Questo non è un indirizzo valido.",
+      "invalid_certificate": "Impossibile verificare il certificato del server. Controlla l’indirizzo, la validità e la CA emittente.",
+      "invalid_ca": "Incolla un solo certificato CA valido in formato PEM.",
+      "ca_requires_self_hosted": "Una CA personalizzata richiede l’indirizzo HTTPS di un’istanza ospitata in proprio."
     },
     "abort": {
       "already_configured": "Questo account è già collegato.",
@@ -69,7 +86,8 @@
       "oauth_failed": "Impossibile ottenere i token di Runsten.",
       "oauth_timeout": "Impossibile ottenere in tempo i token di Runsten.",
       "oauth_unauthorized": "Runsten ha rifiutato l’accesso.",
-      "missing_write": "Runsten non ha autorizzato l’invio delle misure di ricarica."
+      "missing_write": "Runsten non ha autorizzato l’invio delle misure di ricarica.",
+      "ca_requires_self_hosted": "Una CA personalizzata richiede l’indirizzo HTTPS di un’istanza ospitata in proprio."
     },
     "create_entry": {
       "default": "Collegato a Runsten."

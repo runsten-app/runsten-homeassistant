@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import logging
+import ssl
 from typing import Any
 from uuid import UUID
 
@@ -23,6 +24,7 @@ except ImportError:  # pragma: no cover
 
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
+    SOURCE_RECONFIGURE,
     ConfigFlowResult,
     OptionsFlow,
     OptionsFlowWithReload,
@@ -45,12 +47,15 @@ from homeassistant.helpers.selector import (
 from .api import (
     TOKEN_PREFIX,
     RunstenAuthError,
+    RunstenCertificateError,
     RunstenClient,
     RunstenError,
     async_detect,
+    private_context,
 )
 from .charging import session_options
 from .const import (
+    CONF_CA_CERT,
     CONF_HOSTED,
     CONF_TRACK_LOCATION,
     DEFAULT_TRACK_LOCATION,
@@ -63,6 +68,8 @@ from .oauth import RunstenImplementation
 
 TOKEN_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
+CA_SELECTOR = TextSelector(TextSelectorConfig(multiline=True))
+
 TOKEN_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_TOKEN): TOKEN_SELECTOR,
@@ -72,6 +79,7 @@ TOKEN_SCHEMA = vol.Schema(
                     vol.Required(CONF_URL, default=DEFAULT_URL): TextSelector(
                         TextSelectorConfig(type=TextSelectorType.URL)
                     ),
+                    vol.Optional(CONF_CA_CERT): CA_SELECTOR,
                 }
             ),
             {"collapsed": True},
@@ -79,7 +87,11 @@ TOKEN_SCHEMA = vol.Schema(
     }
 )
 
-REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_TOKEN): TOKEN_SELECTOR})
+
+def _allows_ca(url: str) -> bool:
+    """Only custom HTTPS endpoints can opt into private trust."""
+    parsed = URL(url)
+    return parsed.scheme == "https" and parsed.host != URL(DEFAULT_URL).host
 
 
 def normalize_url(url: str) -> str | None:
@@ -172,16 +184,20 @@ class RunstenConfigFlow(
         if user_input is not None:
             token = user_input[CONF_TOKEN].strip()
             url = normalize_url(user_input[SECTION_ADVANCED][CONF_URL])
+            pem = user_input[SECTION_ADVANCED].get(CONF_CA_CERT, "").strip()
             if url is None:
                 errors["base"] = "invalid_url"
+            elif pem and not _allows_ca(url):
+                errors["base"] = "ca_requires_self_hosted"
             else:
                 self._async_abort_entries_match({CONF_URL: url, CONF_TOKEN: token})
-                client = await self._async_check(url, token, errors)
+                client = await self._async_check(url, token, errors, pem)
                 if client is not None:
                     return self.async_create_entry(
                         title=URL(url).host or url,
                         data={
                             CONF_URL: url,
+                            **({CONF_CA_CERT: pem} if pem else {}),
                             CONF_TOKEN: token,
                             CONF_HOSTED: client.hosted,
                         },
@@ -191,6 +207,41 @@ class RunstenConfigFlow(
             data_schema=self.add_suggested_values_to_schema(TOKEN_SCHEMA, user_input),
             errors=errors,
             description_placeholders={"default_url": DEFAULT_URL},
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Rotate the CA without changing the entry that owns queued sessions."""
+        entry = self._get_reconfigure_entry()
+        url = entry.data[CONF_URL]
+        if entry.data[CONF_HOSTED] or not _allows_ca(url):
+            return self.async_abort(reason="ca_requires_self_hosted")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            pem = user_input.get(CONF_CA_CERT, "").strip()
+            client = await self._async_check(url, entry.data[CONF_TOKEN], errors, pem)
+            if errors.get("base") == "invalid_auth":
+                # TLS succeeded but the saved token was refused. Keep the candidate
+                # CA in this flow until both credentials have been validated.
+                self._candidate_ca = pem
+                return await self.async_step_reauth_confirm()
+            if client is not None:
+                if client.hosted:
+                    return self.async_abort(reason="ca_requires_self_hosted")
+                data = dict(entry.data)
+                if pem:
+                    data[CONF_CA_CERT] = pem
+                else:
+                    data.pop(CONF_CA_CERT, None)
+                return self.async_update_reload_and_abort(entry, data=data)
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Optional(CONF_CA_CERT): CA_SELECTOR}),
+                entry.data if user_input is None else user_input,
+            ),
+            errors=errors,
         )
 
     async def async_step_reauth(
@@ -222,16 +273,39 @@ class RunstenConfigFlow(
         """Ask the current account to consent to completed sessions."""
         return await self.async_step_oauth()
 
+    _candidate_ca: str | None = None
+
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask for a new token of the same instance."""
-        entry = self._get_reauth_entry()
+        entry = (
+            self._get_reconfigure_entry()
+            if self.source == SOURCE_RECONFIGURE
+            else self._get_reauth_entry()
+        )
+        url = entry.data[CONF_URL]
+        allow_ca = not entry.data[CONF_HOSTED] and _allows_ca(url)
+        fields = {vol.Required(CONF_TOKEN): TOKEN_SELECTOR}
+        if allow_ca:
+            fields[vol.Optional(CONF_CA_CERT)] = CA_SELECTOR
+        pem = (
+            self._candidate_ca
+            if self._candidate_ca is not None
+            else entry.data.get(CONF_CA_CERT, "")
+        )
         errors: dict[str, str] = {}
         if user_input is not None:
             token = user_input[CONF_TOKEN].strip()
-            client = await self._async_check(entry.data[CONF_URL], token, errors)
+            if allow_ca:
+                pem = user_input.get(CONF_CA_CERT, "").strip()
+            client = await self._async_check(url, token, errors, pem)
             if client is not None:
+                data = {**entry.data, CONF_TOKEN: token, CONF_HOSTED: client.hosted}
+                if pem:
+                    data[CONF_CA_CERT] = pem
+                else:
+                    data.pop(CONF_CA_CERT, None)
                 # A replacement personal token can belong to another account.
                 # Require fresh consent before sending anything to that account.
                 return self.async_update_reload_and_abort(
@@ -241,27 +315,55 @@ class RunstenConfigFlow(
                             CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION
                         )
                     },
-                    data_updates={CONF_TOKEN: token, CONF_HOSTED: client.hosted},
+                    data=data,
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=REAUTH_SCHEMA,
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(fields), {CONF_CA_CERT: pem}
+            ),
             errors=errors,
             description_placeholders={"url": entry.data[CONF_URL]},
         )
 
     async def _async_check(
-        self, url: str, token: str, errors: dict[str, str]
+        self, url: str, token: str, errors: dict[str, str], pem: str | None
     ) -> RunstenClient | None:
         """Read the instance with the token; the client, or None with the error set."""
         if not token.startswith(TOKEN_PREFIX):
             errors[CONF_TOKEN] = "invalid_token"
             return None
         try:
-            return await async_detect(async_get_clientsession(self.hass), url, token)
+            context = (
+                await self.hass.async_add_executor_job(private_context, pem)
+                if pem
+                else None
+            )
+        except (ValueError, ssl.SSLError):
+            errors["base"] = "invalid_ca"
+            return None
+        try:
+            client = await async_detect(
+                async_get_clientsession(self.hass), url, token, context
+            )
+            if pem and client.hosted:
+                errors["base"] = "ca_requires_self_hosted"
+                return None
+            return client
+        except RunstenCertificateError as err:
+            cause = err.__cause__
+            detail = getattr(cause, "certificate_error", None)
+            self.logger.debug(
+                "TLS verification failed: %s",
+                getattr(detail, "verify_message", "unknown reason"),
+            )
+            errors["base"] = "invalid_certificate"
         except RunstenAuthError:
             errors["base"] = "invalid_auth"
-        except RunstenError:
+        except RunstenError as err:
+            self.logger.debug(
+                "Runsten connection failed: %s", type(err.__cause__ or err).__name__
+            )
             errors["base"] = "cannot_connect"
         return None
 

@@ -14,6 +14,8 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
+import re
+import ssl
 from typing import Any
 
 import aiohttp
@@ -41,6 +43,23 @@ class RunstenInvalidSessionError(RunstenError):
 
 class RunstenConnectionError(RunstenError):
     """Runsten could not be reached, or failed."""
+
+
+class RunstenCertificateError(RunstenConnectionError):
+    """The server certificate failed verification."""
+
+
+def private_context(pem: str) -> ssl.SSLContext:
+    """Trust one public CA certificate only for this client."""
+    if not re.fullmatch(
+        r"-----BEGIN CERTIFICATE-----[a-zA-Z0-9+/=\s]+-----END CERTIFICATE-----", pem
+    ):
+        raise ValueError("Expected one PEM certificate")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(cadata=pem)
+    if not context.cert_store_stats()["x509_ca"]:
+        raise ValueError("Expected a CA certificate")
+    return context
 
 
 class RunstenAuthError(RunstenError):
@@ -86,9 +105,11 @@ class RunstenClient:
         token: str | TokenSource,
         *,
         hosted: bool,
+        context: ssl.SSLContext | None = None,
     ) -> None:
         """Read the instance at url with the token, through the hosted API or the core's."""
         self._session = session
+        self._context = context
         self._url = url.rstrip("/")
         self._token = token
         self.hosted = hosted
@@ -199,6 +220,7 @@ class RunstenClient:
                     "Accept": "application/json",
                 },
                 timeout=TIMEOUT,
+                ssl=self._context or True,
                 allow_redirects=False,
             ) as resp:
                 if resp.status == 401 or (reading is not None and resp.status == 403):
@@ -230,6 +252,8 @@ class RunstenClient:
                     return await resp.json()
                 except (aiohttp.ContentTypeError, ValueError) as err:
                     raise RunstenConnectionError(f"not JSON on {path}") from err
+        except aiohttp.ClientConnectorCertificateError as err:
+            raise RunstenCertificateError("Certificate verification failed") from err
         except (aiohttp.ClientError, TimeoutError) as err:
             raise RunstenConnectionError(str(err) or type(err).__name__) from err
 
@@ -252,7 +276,10 @@ def _retry_after(resp: aiohttp.ClientResponse) -> float | None:
 
 
 async def async_detect(
-    session: aiohttp.ClientSession, url: str, token: str
+    session: aiohttp.ClientSession,
+    url: str,
+    token: str,
+    context: ssl.SSLContext | None = None,
 ) -> RunstenClient:
     """Return a client of the instance at url, after reading it with the token.
 
@@ -260,14 +287,14 @@ async def async_detect(
     read through the core's API. Raises RunstenAuthError when the token is refused,
     RunstenConnectionError when neither answers.
     """
-    hosted = RunstenClient(session, url, token, hosted=True)
+    hosted = RunstenClient(session, url, token, hosted=True, context=context)
     try:
         await hosted.account()
     except RunstenNotFoundError:
         pass
     else:
         return hosted
-    core = RunstenClient(session, url, token, hosted=False)
+    core = RunstenClient(session, url, token, hosted=False, context=context)
     try:
         await core.vehicles()
     except RunstenNotFoundError as err:

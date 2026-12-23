@@ -22,10 +22,12 @@
           "advanced": {
             "name": "Geavanceerde instellingen",
             "data": {
-              "url": "Runsten-URL"
+              "url": "Runsten-URL",
+              "ca_cert": "CA-certificaat (PEM)"
             },
             "data_description": {
-              "url": "Behoud {default_url}, tenzij u Runsten zelf host: geef dan het adres van uw instantie op."
+              "url": "Behoud {default_url}, tenzij u Runsten zelf host: geef dan het adres van uw instantie op.",
+              "ca_cert": "Plak alleen het openbare basiscertificaat van uw eigen CA. Plak nooit een privésleutel."
             }
           }
         }
@@ -34,10 +36,12 @@
         "title": "Runsten heeft het toegangstoken geweigerd",
         "description": "Het toegangstoken van {url} is ingetrokken of verlopen. Plak een nieuw: in Runsten, Instellingen, API-toegang.",
         "data": {
-          "token": "Toegangstoken"
+          "token": "Toegangstoken",
+          "ca_cert": "CA-certificaat (PEM)"
         },
         "data_description": {
-          "token": "Begint met rst_."
+          "token": "Begint met rst_.",
+          "ca_cert": "Plak alleen het openbare basiscertificaat van uw eigen CA. Plak nooit een privésleutel."
         }
       },
       "reauth_oauth": {
@@ -47,13 +51,26 @@
       "reauth_charging": {
         "title": "Laadgegevens delen",
         "description": "Meld je opnieuw aan om Home Assistant de gekozen gegevens te laten verzenden, zoals voltooide laadsessies of het actuele laadvermogen."
+      },
+      "reconfigure": {
+        "title": "CA-certificaat (PEM)",
+        "description": "Vervang het openbare basiscertificaat of maak het veld leeg om de standaardinstellingen van Home Assistant te gebruiken.",
+        "data": {
+          "ca_cert": "CA-certificaat (PEM)"
+        },
+        "data_description": {
+          "ca_cert": "Plak alleen het openbare basiscertificaat van uw eigen CA. Plak nooit een privésleutel."
+        }
       }
     },
     "error": {
       "invalid_auth": "Runsten heeft het toegangstoken geweigerd: het is misschien ingetrokken of verlopen.",
       "cannot_connect": "Runsten is op dit adres niet bereikbaar.",
       "invalid_token": "Een toegangstoken van Runsten begint met rst_.",
-      "invalid_url": "Dit is geen geldig adres."
+      "invalid_url": "Dit is geen geldig adres.",
+      "invalid_certificate": "Kan het servercertificaat niet verifiëren. Controleer het adres, de geldigheidsduur en de uitgevende CA.",
+      "invalid_ca": "Plak één geldig CA-certificaat in PEM-formaat.",
+      "ca_requires_self_hosted": "Een eigen CA vereist het HTTPS-adres van een zelfgehoste instantie."
     },
     "abort": {
       "already_configured": "Dit account is al verbonden.",
@@ -69,7 +86,8 @@
       "oauth_failed": "De tokens van Runsten konden niet worden verkregen.",
       "oauth_timeout": "De tokens van Runsten konden niet op tijd worden verkregen.",
       "oauth_unauthorized": "Runsten heeft de aanmelding geweigerd.",
-      "missing_write": "Runsten heeft geen toestemming gegeven om laadmetingen te verzenden."
+      "missing_write": "Runsten heeft geen toestemming gegeven om laadmetingen te verzenden.",
+      "ca_requires_self_hosted": "Een eigen CA vereist het HTTPS-adres van een zelfgehoste instantie."
     },
     "create_entry": {
       "default": "Verbonden met Runsten."

@@ -22,10 +22,12 @@
           "advanced": {
             "name": "Réglages avancés",
             "data": {
-              "url": "URL de Runsten"
+              "url": "URL de Runsten",
+              "ca_cert": "Certificat de l’autorité (PEM)"
             },
             "data_description": {
-              "url": "Gardez {default_url}, sauf si vous hébergez Runsten vous-même : alors l'adresse de votre instance."
+              "url": "Gardez {default_url}, sauf si vous hébergez Runsten vous-même : alors l'adresse de votre instance.",
+              "ca_cert": "Pour une autorité privée, collez uniquement son certificat racine public. Ne collez jamais de clé privée."
             }
           }
         }
@@ -34,10 +36,12 @@
         "title": "Runsten a refusé le jeton d'accès",
         "description": "Le jeton d'accès de {url} a été révoqué ou a expiré. Collez-en un nouveau : dans Runsten, Réglages, Accès à l'API.",
         "data": {
-          "token": "Jeton d'accès"
+          "token": "Jeton d'accès",
+          "ca_cert": "Certificat de l’autorité (PEM)"
         },
         "data_description": {
-          "token": "Commence par rst_."
+          "token": "Commence par rst_.",
+          "ca_cert": "Pour une autorité privée, collez uniquement son certificat racine public. Ne collez jamais de clé privée."
         }
       },
       "reauth_oauth": {
@@ -47,13 +51,26 @@
       "reauth_charging": {
         "title": "Partager les données de recharge",
         "description": "Reconnectez-vous pour autoriser Home Assistant à envoyer les données choisies, comme les sessions terminées ou la puissance de la borne en direct."
+      },
+      "reconfigure": {
+        "title": "Certificat de l’autorité (PEM)",
+        "description": "Remplacez le certificat racine public ou videz le champ pour rétablir les autorités par défaut de Home Assistant.",
+        "data": {
+          "ca_cert": "Certificat de l’autorité (PEM)"
+        },
+        "data_description": {
+          "ca_cert": "Pour une autorité privée, collez uniquement son certificat racine public. Ne collez jamais de clé privée."
+        }
       }
     },
     "error": {
       "invalid_auth": "Runsten a refusé le jeton d'accès : il est peut-être révoqué ou expiré.",
       "cannot_connect": "Impossible de joindre Runsten à cette adresse.",
       "invalid_token": "Un jeton d'accès Runsten commence par rst_.",
-      "invalid_url": "Cette adresse n'est pas valide."
+      "invalid_url": "Cette adresse n'est pas valide.",
+      "invalid_certificate": "Impossible de vérifier le certificat du serveur. Vérifiez l’adresse, les dates de validité et l’autorité émettrice.",
+      "invalid_ca": "Collez un seul certificat d’autorité valide au format PEM.",
+      "ca_requires_self_hosted": "Une autorité personnalisée nécessite l’adresse HTTPS d’une instance auto-hébergée."
     },
     "abort": {
       "already_configured": "Ce compte est déjà connecté.",
@@ -69,7 +86,8 @@
       "oauth_failed": "Les jetons de Runsten n'ont pas pu être obtenus.",
       "oauth_timeout": "Les jetons de Runsten n'ont pas pu être obtenus à temps.",
       "oauth_unauthorized": "Runsten a refusé la connexion.",
-      "missing_write": "Runsten n’a pas autorisé l’envoi des mesures de recharge."
+      "missing_write": "Runsten n’a pas autorisé l’envoi des mesures de recharge.",
+      "ca_requires_self_hosted": "Une autorité personnalisée nécessite l’adresse HTTPS d’une instance auto-hébergée."
     },
     "create_entry": {
       "default": "Connecté à Runsten."

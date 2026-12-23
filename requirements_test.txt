@@ -3,3 +3,4 @@ ruff==0.17.3
 
 # The pinned Home Assistant test fixture patches habluetooth.util.recover_adapter.
 habluetooth==7.1.2
+trustme==1.2.1

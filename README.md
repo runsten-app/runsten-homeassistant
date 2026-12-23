@@ -52,6 +52,26 @@ Choose **Use an access token**, open **Advanced settings** in the form and repla
 address, then paste a token of that instance. The integration reads the instance's API,
 `/api/v1`, with the same entities; there is no offer and no repair.
 
+If your server uses a private certificate authority (for example, Caddy with
+`tls internal`), use the HTTPS address listed in the server certificate. In
+**Advanced settings**, paste the issuing authority’s public root certificate
+(Caddy’s `root.crt`) into **CA certificate (PEM)**, including the BEGIN and END
+lines. Get it directly from your server. Never paste a private key. Home Assistant
+stores this certificate with the entry and trusts only that CA for this connection.
+It still checks the server name or IP address and certificate validity. Leave the
+field empty to use Home Assistant’s usual trust settings. No file mount is needed.
+
+If the root changes, choose **Reconfigure** on the existing integration entry.
+Replace the certificate or clear the field to return to the default trust settings.
+Home Assistant tests the connection before saving. Keeping the same entry preserves
+your charger pairing and pending reports when only the CA changes. Wait until the
+current session has been finalized before saving. Reloading the entry discards an
+unfinished session, even if you have already unplugged the car.
+
+If the saved token is also rejected, enter the new token and certificate together
+when prompted. Replacing the token resets charging consent and clears queued reports
+because the new token may belong to another account. Pair the charger again to resume sharing.
+
 ## Optional charging measurements
 
 Connect to a server that supports charging measurements over HTTPS. HTTP connections can still read vehicle data. In the integration’s options, enable

@@ -16,8 +16,14 @@ from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.typing import ConfigType
 
 from . import charging
-from .api import RunstenAuthError, RunstenClient, RunstenConnectionError, TokenSource
-from .const import CONF_HOSTED, DOMAIN, ISSUE_FREE
+from .api import (
+    RunstenAuthError,
+    RunstenClient,
+    RunstenConnectionError,
+    TokenSource,
+    private_context,
+)
+from .const import CONF_CA_CERT, CONF_HOSTED, DOMAIN, ISSUE_FREE
 from .coordinator import RunstenConfigEntry, RunstenCoordinator, RunstenData
 from .oauth import RunstenImplementation
 
@@ -47,11 +53,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: RunstenConfigEntry) -> b
         token = await _async_token_source(hass, entry)
     else:
         token = entry.data[CONF_TOKEN]
+    pem = entry.data.get(CONF_CA_CERT)
     client = RunstenClient(
         async_get_clientsession(hass),
         entry.data[CONF_URL],
         token,
         hosted=entry.data[CONF_HOSTED],
+        context=await hass.async_add_executor_job(private_context, pem)
+        if pem
+        else None,
     )
     coordinator = RunstenCoordinator(hass, entry, client)
     entry.runtime_data = coordinator
