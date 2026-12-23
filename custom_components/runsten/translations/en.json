@@ -49,6 +49,16 @@
       "reauth_charging": {
         "title": "Share charging data",
         "description": "Sign in again to allow Home Assistant to send the data you selected, such as completed sessions or live charger power."
+      },
+      "reconfigure": {
+        "title": "CA certificate (PEM)",
+        "description": "Replace the public root certificate or clear the field to use Home Assistant’s default trust settings.",
+        "data": {
+          "ca_cert": "CA certificate (PEM)"
+        },
+        "data_description": {
+          "ca_cert": "For a private CA, paste its public root certificate only. Never paste a private key."
+        }
       }
     },
     "error": {
@@ -74,7 +84,8 @@
       "oauth_failed": "Runsten's tokens could not be obtained.",
       "oauth_timeout": "Runsten's tokens could not be obtained in time.",
       "oauth_unauthorized": "Runsten refused the sign-in.",
-      "missing_write": "Runsten did not grant permission to send charging measurements."
+      "missing_write": "Runsten did not grant permission to send charging measurements.",
+      "ca_requires_self_hosted": "A custom CA requires a self-hosted HTTPS address."
     },
     "create_entry": {
       "default": "Connected to Runsten."

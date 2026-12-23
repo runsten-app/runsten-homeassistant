@@ -49,6 +49,16 @@
       "reauth_charging": {
         "title": "Ladedaten teilen",
         "description": "Erneut anmelden, damit Home Assistant die ausgewählten Daten wie abgeschlossene Ladevorgänge oder die aktuelle Ladeleistung senden darf."
+      },
+      "reconfigure": {
+        "title": "CA-Zertifikat (PEM)",
+        "description": "Das öffentliche Stammzertifikat ersetzen oder das Feld leeren, um die Standardeinstellungen von Home Assistant zu verwenden.",
+        "data": {
+          "ca_cert": "CA-Zertifikat (PEM)"
+        },
+        "data_description": {
+          "ca_cert": "Bei einer privaten CA nur das öffentliche Stammzertifikat einfügen. Niemals einen privaten Schlüssel einfügen."
+        }
       }
     },
     "error": {
@@ -74,7 +84,8 @@
       "oauth_failed": "Die Tokens von Runsten konnten nicht abgerufen werden.",
       "oauth_timeout": "Die Tokens von Runsten konnten nicht rechtzeitig abgerufen werden.",
       "oauth_unauthorized": "Runsten hat die Anmeldung abgelehnt.",
-      "missing_write": "Runsten hat die Übertragung von Lademesswerten nicht genehmigt."
+      "missing_write": "Runsten hat die Übertragung von Lademesswerten nicht genehmigt.",
+      "ca_requires_self_hosted": "Eine eigene CA erfordert die HTTPS-Adresse einer selbst gehosteten Instanz."
     },
     "create_entry": {
       "default": "Mit Runsten verbunden."

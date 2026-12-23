@@ -49,6 +49,16 @@
       "reauth_charging": {
         "title": "Partager les données de recharge",
         "description": "Reconnectez-vous pour autoriser Home Assistant à envoyer les données choisies, comme les sessions terminées ou la puissance de la borne en direct."
+      },
+      "reconfigure": {
+        "title": "Certificat de l’autorité (PEM)",
+        "description": "Remplacez le certificat racine public ou videz le champ pour rétablir les autorités par défaut de Home Assistant.",
+        "data": {
+          "ca_cert": "Certificat de l’autorité (PEM)"
+        },
+        "data_description": {
+          "ca_cert": "Pour une autorité privée, collez uniquement son certificat racine public. Ne collez jamais de clé privée."
+        }
       }
     },
     "error": {
@@ -74,7 +84,8 @@
       "oauth_failed": "Les jetons de Runsten n'ont pas pu être obtenus.",
       "oauth_timeout": "Les jetons de Runsten n'ont pas pu être obtenus à temps.",
       "oauth_unauthorized": "Runsten a refusé la connexion.",
-      "missing_write": "Runsten n’a pas autorisé l’envoi des mesures de recharge."
+      "missing_write": "Runsten n’a pas autorisé l’envoi des mesures de recharge.",
+      "ca_requires_self_hosted": "Une autorité personnalisée nécessite l’adresse HTTPS d’une instance auto-hébergée."
     },
     "create_entry": {
       "default": "Connecté à Runsten."

@@ -49,6 +49,16 @@
       "reauth_charging": {
         "title": "Laadgegevens delen",
         "description": "Meld je opnieuw aan om Home Assistant de gekozen gegevens te laten verzenden, zoals voltooide laadsessies of het actuele laadvermogen."
+      },
+      "reconfigure": {
+        "title": "CA-certificaat (PEM)",
+        "description": "Vervang het openbare basiscertificaat of maak het veld leeg om de standaardinstellingen van Home Assistant te gebruiken.",
+        "data": {
+          "ca_cert": "CA-certificaat (PEM)"
+        },
+        "data_description": {
+          "ca_cert": "Plak alleen het openbare basiscertificaat van uw eigen CA. Plak nooit een privésleutel."
+        }
       }
     },
     "error": {
@@ -74,7 +84,8 @@
       "oauth_failed": "De tokens van Runsten konden niet worden verkregen.",
       "oauth_timeout": "De tokens van Runsten konden niet op tijd worden verkregen.",
       "oauth_unauthorized": "Runsten heeft de aanmelding geweigerd.",
-      "missing_write": "Runsten heeft geen toestemming gegeven om laadmetingen te verzenden."
+      "missing_write": "Runsten heeft geen toestemming gegeven om laadmetingen te verzenden.",
+      "ca_requires_self_hosted": "Een eigen CA vereist het HTTPS-adres van een zelfgehoste instantie."
     },
     "create_entry": {
       "default": "Verbonden met Runsten."

@@ -49,6 +49,16 @@
       "reauth_charging": {
         "title": "Dela laddningsdata",
         "description": "Logga in igen för att låta Home Assistant skicka de uppgifter du har valt, som avslutade laddningar eller aktuell laddeffekt."
+      },
+      "reconfigure": {
+        "title": "CA-certifikat (PEM)",
+        "description": "Byt ut det offentliga rotcertifikatet eller töm fältet för att använda standardinställningarna i Home Assistant.",
+        "data": {
+          "ca_cert": "CA-certifikat (PEM)"
+        },
+        "data_description": {
+          "ca_cert": "För en privat CA, klistra endast in det offentliga rotcertifikatet. Klistra aldrig in en privat nyckel."
+        }
       }
     },
     "error": {
@@ -74,7 +84,8 @@
       "oauth_failed": "Runstens token kunde inte hämtas.",
       "oauth_timeout": "Runstens token kunde inte hämtas i tid.",
       "oauth_unauthorized": "Runsten nekade inloggningen.",
-      "missing_write": "Runsten gav inte tillstånd att skicka laddmätningar."
+      "missing_write": "Runsten gav inte tillstånd att skicka laddmätningar.",
+      "ca_requires_self_hosted": "En egen CA kräver HTTPS-adressen till en instans som du själv är värd för."
     },
     "create_entry": {
       "default": "Ansluten till Runsten."

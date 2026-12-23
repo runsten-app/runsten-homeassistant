@@ -49,6 +49,16 @@
       "reauth_charging": {
         "title": "Condividi i dati di ricarica",
         "description": "Accedi di nuovo per consentire a Home Assistant di inviare i dati selezionati, come le sessioni concluse o la potenza di ricarica in tempo reale."
+      },
+      "reconfigure": {
+        "title": "Certificato CA (PEM)",
+        "description": "Sostituisci il certificato radice pubblico o svuota il campo per usare le impostazioni predefinite di Home Assistant.",
+        "data": {
+          "ca_cert": "Certificato CA (PEM)"
+        },
+        "data_description": {
+          "ca_cert": "Per una CA privata, incolla solo il certificato radice pubblico. Non incollare mai una chiave privata."
+        }
       }
     },
     "error": {
@@ -74,7 +84,8 @@
       "oauth_failed": "Impossibile ottenere i token di Runsten.",
       "oauth_timeout": "Impossibile ottenere in tempo i token di Runsten.",
       "oauth_unauthorized": "Runsten ha rifiutato l’accesso.",
-      "missing_write": "Runsten non ha autorizzato l’invio delle misure di ricarica."
+      "missing_write": "Runsten non ha autorizzato l’invio delle misure di ricarica.",
+      "ca_requires_self_hosted": "Una CA personalizzata richiede l’indirizzo HTTPS di un’istanza ospitata in proprio."
     },
     "create_entry": {
       "default": "Collegato a Runsten."

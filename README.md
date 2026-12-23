@@ -61,6 +61,11 @@ stores this certificate with the entry and trusts only that CA for this connecti
 It still checks the server name or IP address and certificate validity. Leave the
 field empty to use Home Assistant’s usual trust settings. No file mount is needed.
 
+If the root changes, choose **Reconfigure** on the existing integration entry.
+Replace the certificate or clear the field to return to the default trust settings.
+Home Assistant tests the connection before saving. Keeping the same entry preserves
+your charger pairing and pending reports.
+
 ## Optional charging measurements
 
 Connect to a server that supports charging measurements over HTTPS. HTTP connections can still read vehicle data. In the integration’s options, enable

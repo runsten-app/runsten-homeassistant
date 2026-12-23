@@ -67,6 +67,8 @@ from .oauth import RunstenImplementation
 
 TOKEN_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
+CA_SELECTOR = TextSelector(TextSelectorConfig(multiline=True))
+
 TOKEN_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_TOKEN): TOKEN_SELECTOR,
@@ -76,9 +78,7 @@ TOKEN_SCHEMA = vol.Schema(
                     vol.Required(CONF_URL, default=DEFAULT_URL): TextSelector(
                         TextSelectorConfig(type=TextSelectorType.URL)
                     ),
-                    vol.Optional(CONF_CA_CERT): TextSelector(
-                        TextSelectorConfig(multiline=True)
-                    ),
+                    vol.Optional(CONF_CA_CERT): CA_SELECTOR,
                 }
             ),
             {"collapsed": True},
@@ -204,6 +204,40 @@ class RunstenConfigFlow(
             data_schema=self.add_suggested_values_to_schema(TOKEN_SCHEMA, user_input),
             errors=errors,
             description_placeholders={"default_url": DEFAULT_URL},
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Rotate the CA without changing the entry that owns queued sessions."""
+        entry = self._get_reconfigure_entry()
+        url = entry.data[CONF_URL]
+        if (
+            entry.data[CONF_HOSTED]
+            or URL(url).scheme != "https"
+            or URL(url).host == URL(DEFAULT_URL).host
+        ):
+            return self.async_abort(reason="ca_requires_self_hosted")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            pem = user_input.get(CONF_CA_CERT, "").strip()
+            client = await self._async_check(url, entry.data[CONF_TOKEN], errors, pem)
+            if client is not None:
+                if client.hosted:
+                    return self.async_abort(reason="ca_requires_self_hosted")
+                data = dict(entry.data)
+                if pem:
+                    data[CONF_CA_CERT] = pem
+                else:
+                    data.pop(CONF_CA_CERT, None)
+                return self.async_update_reload_and_abort(entry, data=data)
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Optional(CONF_CA_CERT): CA_SELECTOR}),
+                entry.data if user_input is None else user_input,
+            ),
+            errors=errors,
         )
 
     async def async_step_reauth(

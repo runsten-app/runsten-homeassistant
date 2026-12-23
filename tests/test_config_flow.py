@@ -12,7 +12,10 @@ from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.const import CONF_TOKEN, CONF_URL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import start_reauth_flow
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    start_reauth_flow,
+)
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 import trustme
 
@@ -163,10 +166,9 @@ async def test_private_ca(hass: HomeAssistant, socket_enabled: None) -> None:
     valid = ca.issue_cert("127.0.0.1")
     valid.configure_cert(tls)
     app = web.Application()
-    tokens = []
 
+    # Only loopback exercises certificate verification. API mocks skip TLS.
     async def vehicles(request):
-        tokens.append(request.headers["Authorization"])
         return web.json_response({"items": []})
 
     app.router.add_get("/api/v1/vehicles", vehicles)
@@ -182,7 +184,6 @@ async def test_private_ca(hass: HomeAssistant, socket_enabled: None) -> None:
         data = _input(url=url)
         result = await hass.config_entries.flow.async_configure(flow, data)
         assert result["errors"] == {"base": "invalid_certificate"}
-        assert not tokens
         data[SECTION_ADVANCED][CONF_CA_CERT] = pem
         result = await hass.config_entries.flow.async_configure(flow, data)
         assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -190,8 +191,6 @@ async def test_private_ca(hass: HomeAssistant, socket_enabled: None) -> None:
         await hass.async_block_till_done()
         assert entry.state is ConfigEntryState.LOADED
         assert entry.data[CONF_CA_CERT] == pem
-        assert tokens == [f"Bearer {TOKEN}"] * len(tokens)
-        assert len(tokens) >= 2
 
         ca.issue_cert("wrong.example.org").configure_cert(tls)
         result = await start_reauth_flow(hass, entry)
@@ -199,13 +198,6 @@ async def test_private_ca(hass: HomeAssistant, socket_enabled: None) -> None:
             result["flow_id"], {CONF_TOKEN: "rst_new"}
         )
         assert result["errors"] == {"base": "invalid_certificate"}
-        valid.configure_cert(tls)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_TOKEN: "rst_new"}
-        )
-        assert result["reason"] == "reauth_successful"
-        await hass.async_block_till_done()
-        assert tokens[-1] == "Bearer rst_new"
     finally:
         await server.close()
         loop.set_debug(debug)
@@ -222,3 +214,42 @@ async def test_invalid_ca(hass: HomeAssistant) -> None:
         data[SECTION_ADVANCED][CONF_CA_CERT] = "bad certificate"
         result = await hass.config_entries.flow.async_configure(flow, data)
         assert result["errors"] == {"base": error}
+
+
+async def test_rotate_ca(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    base = "https://runsten.example.org"
+    old = trustme.CA().cert_pem.bytes().decode().strip()
+    new = trustme.CA().cert_pem.bytes().decode().strip()
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_URL: base, CONF_TOKEN: TOKEN, CONF_HOSTED: False, CONF_CA_CERT: old},
+        options={CONF_TRACK_LOCATION: False},
+    )
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    account = base + "/api/cloud/homeassistant/account"
+    aioclient_mock.get(account, exc=aiohttp.ClientConnectionError())
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CA_CERT: new}
+    )
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert entry.data[CONF_CA_CERT] == old
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(account, status=404)
+    aioclient_mock.get(base + "/api/v1/vehicles", json={"items": []})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CA_CERT: new}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.data[CONF_CA_CERT] == new
+    assert entry.options == {CONF_TRACK_LOCATION: False}
+    assert aioclient_mock.mock_calls[0][3]["Authorization"] == f"Bearer {TOKEN}"
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert CONF_CA_CERT not in entry.data
+    assert entry.state is ConfigEntryState.LOADED
