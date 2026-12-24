@@ -27,7 +27,7 @@ from .api import (
     RunstenRateLimitedError,
 )
 from .const import CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION, DOMAIN
-from .delivery import MAX_GAP, Delivery
+from .delivery import MAX_GAP, Delivery, PowerDelivery
 from .solar import MAX_SKEW, Solar
 
 _LOGGER = logging.getLogger(__name__)
@@ -256,6 +256,7 @@ def session_options(opts):
         opts.get(CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION),
         bool(opts.get("share_sessions")),
         bool(opts.get("share_periods")),
+        opts.get("period_power") if opts.get("share_periods") else None,
         bool(opts.get("estimate_solar")),
         *(
             opts.get(k)
@@ -289,6 +290,7 @@ async def _track(hass, entry, client, store, needs_pairing):
     if not opts.get("share_sessions"):
         return
     data = _queue(saved, opts["instance"])
+    period_power = opts.get("period_power") if opts.get("share_periods") else None
     solar = None
     delivery = None
     grid = (
@@ -412,6 +414,11 @@ async def _track(hass, entry, client, store, needs_pairing):
             if stopped or not current():
                 return
             at = event.time_fired
+            if event.data["entity_id"] == period_power:
+                if isinstance(delivery, PowerDelivery) and not closing:
+                    report = power_sample(event.data["new_state"], at)
+                    delivery.power(at, report["power_w"] if report else None)
+                return
             if event.data["entity_id"] in grid:
                 if solar and not closing:
                     estimate(at, event)
@@ -465,6 +472,8 @@ async def _track(hass, entry, client, store, needs_pairing):
             if plug and plug.state == "off" and data.get("active"):
                 # The cable and the counter can report in either order. Keep
                 # the cable timestamp even when several final samples follow.
+                if isinstance(delivery, PowerDelivery):
+                    delivery.stop(at)
                 closing = (at, "zero_at" in data["active"])
             else:
                 starting = not data.get("active")
@@ -486,7 +495,8 @@ async def _track(hass, entry, client, store, needs_pairing):
                 ):
                     # A sleeping meter may first confirm its plug-in value
                     # during a scheduled pause, before any energy flowed.
-                    delivery = Delivery(at, reading[0], meter.last_reported)
+                    tracker = PowerDelivery if period_power else Delivery
+                    delivery = tracker(at, reading[0], meter.last_reported)
                 if grid and data.get("active"):
                     if starting:
                         solar = Solar()
@@ -574,12 +584,13 @@ async def _track(hass, entry, client, store, needs_pairing):
     entry.runtime_data.stop_charging = stop
     # Also stop on failed setup, when async_unload_entry is not called.
     entry.async_on_unload(stop)
+    sensors = [opts["meter"], *grid]
+    if period_power:
+        sensors.append(period_power)
     entry.async_on_unload(
-        async_track_state_change_event(
-            hass, [opts["meter"], opts["plug"], *grid], changed
-        )
+        async_track_state_change_event(hass, [*sensors, opts["plug"]], changed)
     )
-    for entity in (opts["meter"], *grid):
+    for entity in sensors:
         entry.async_on_unload(async_track_state_report_event(hass, entity, changed))
     entry.async_on_unload(async_track_time_interval(hass, send, timedelta(minutes=1)))
     async with lock:

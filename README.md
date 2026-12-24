@@ -130,11 +130,23 @@ upgrade. Enable it alongside completed sessions to let Runsten distinguish
 pauses and multiple charges during one plug-in. Turning it off removes period
 details from queued reports. Solar estimates are controlled separately.
 
-When enabled and the meter reports frequently enough, the report includes the start, end
+By default, the energy meter supplies the start, end
 and metered kWh of each delivery period. Consecutive increases form one period.
 An unchanged reading separates periods, so a scheduled pause can be distinguished
 from a continuous charge. The times reflect meter reports and can differ from the
 actual start or stop by a polling interval. No power sensor is required.
+
+If your meter reports every minute but its value changes only every few minutes,
+select **Power sensor for charging periods (optional)**. Home Assistant uses the
+charger's power (W or kW) locally to time periods. You can leave live sharing off
+and the vehicle unassigned. Only the meter supplies kWh.
+
+Power above 100 W starts a period. A reading at or below 100 W or unplugging
+ends it at the last active reading (at the stop time for a single reading).
+A continuous 200 W tail therefore stays in the same period. A meter increase
+can arrive up to three minutes after the period ends without extending it.
+If the increase could belong to two periods or active power reports are more
+than 90 seconds apart, the report includes only the session total.
 
 If an increase spans more than 90 seconds between reports, the baseline is stale,
 or the session would exceed 512 periods, Home Assistant sends the plug-in total

@@ -101,6 +101,7 @@
           "track_location": "Suivre la position des véhicules",
           "share_sessions": "Partager les recharges terminées",
           "share_periods": "Partager les périodes de recharge",
+          "period_power": "Capteur de puissance pour les périodes de recharge (facultatif)",
           "meter": "Compteur d’énergie cumulée de cette borne",
           "plug": "Câble branché",
           "pairing": "Code d’association",
@@ -118,6 +119,7 @@
           "track_location": "Un suivi d'appareil par véhicule, à sa dernière position connue. Désactivé, les suivis sont supprimés.",
           "share_sessions": "Après débranchement, transmettre à Runsten le début, la fin et l’énergie, sans historique du foyer. Désactiver pour arrêter et supprimer les envois en attente.",
           "share_periods": "Pour chaque recharge terminée, envoyer le début, la fin et les kWh de chaque période de recharge. Les pauses deviennent visibles.",
+          "period_power": "Si le compteur évolue lentement, utilisez la puissance de la borne pour dater les périodes localement, sans partage en direct ni choix de véhicule.",
           "pairing": "Utilise HTTPS pour la connexion à Runsten afin de partager les sessions de recharge. Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration.",
           "estimate_solar": "À activer uniquement avec une seule borne, des panneaux solaires, sans batterie domestique ni autre production. Après débranchement, seuls les kWh estimés du réseau et du solaire complètent le relevé. Les mesures de la maison restent ici.",
           "live_solar": "Pour une seule borne avec panneaux solaires, sans stockage ni autre production. Sélectionnez deux capteurs distincts en W ou kW, sans valeurs négatives. Quand la part solaire estimée est positive, Runsten peut déduire la puissance soutirée au réseau par toute la maison."

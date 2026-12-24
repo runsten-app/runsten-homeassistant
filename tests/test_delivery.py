@@ -8,7 +8,8 @@ from homeassistant.util import dt as dt_util
 import pytest
 
 from custom_components.runsten.charging import storage
-from custom_components.runsten.delivery import Delivery
+from custom_components.runsten.delivery import Delivery, PowerDelivery
+from custom_components.runsten.solar import Solar
 
 from .conftest import HOSTED, hosted_entry, mock_hosted, setup
 from .test_charging import OPTS
@@ -39,26 +40,40 @@ START = datetime(2026, 1, 1, tzinfo=UTC)
         ),
     ],
 )
-def test_paused_delivery(spans, total):
-    def at(clock):
+@pytest.mark.parametrize("use_power", [False, True])
+def test_paused_delivery(spans, total, use_power):
+    def timestamp(clock):
         h, m, s = map(int, clock.split(":"))
         return START + timedelta(hours=h, minutes=m, seconds=s)
 
     # Simulate minute reports for each observed period. Keep the final
     # burst even when no car recorded a charge for it.
     counter = Decimal("10.000")
-    tracker = Delivery(START, counter)
+    tracker = (PowerDelivery if use_power else Delivery)(START, counter)
     expected = []
     for a, b, wh in spans:
-        start, end = at(a), at(b)
+        start, end = timestamp(a), timestamp(b)
         tracker.update(start, counter)
         steps = int((end - start).total_seconds() // 60) + 1
+        if use_power:
+            tracker.power(start, 7000)
+        # Repeated reports between sparse increases, including a final
+        # counter step after power has stopped.
+        late = 361 if wh == 3961 else 11 if wh == 214 else 0
         for i in range(1, steps + 1):
-            tracker.update(
-                start + (end - start) * i / steps,
-                counter + Decimal(wh * i // steps) / 1000,
-            )
+            at = start + (end - start) * i / steps
+            if use_power:
+                tracker.power(at, 7000)
+                tick = i if i == steps else i // 5 * 5
+                increment = (wh - late) * tick // steps
+            else:
+                increment = wh * i // steps
+            tracker.update(at, counter + Decimal(increment) / 1000)
         counter += Decimal(wh) / 1000
+        if use_power:
+            tracker.power(end + timedelta(seconds=1), 0)
+            if late:
+                tracker.update(end + timedelta(seconds=60), counter)
         expected.append(
             {
                 "started_at": start.isoformat(),
@@ -199,3 +214,90 @@ async def test_periods_opt_out(hass, aioclient_mock):
     saved = await storage(hass, entry).async_load()
     assert saved["pending"] == [{"key": "a", "kwh": 2}]
     assert saved["retained"]["other"] == [{"key": "b", "kwh": 3}]
+
+
+def test_power_only_times_metered_energy():
+    tracker = PowerDelivery(START, 0)
+
+    def at(seconds):
+        return START + timedelta(seconds=seconds)
+
+    tracker.power(START, 7000)
+    for i in range(1, 12):
+        tracker.power(at(i * 60), 7000)
+        tracker.update(at(i * 60), 0 if i < 11 else Decimal("1.234"))
+    tracker.power(at(670), 0)
+    tracker.update(at(680), Decimal("1.234"))
+    # A separate 200 W draw must not enlarge the first period.
+    tracker.power(at(700), 200)
+    tracker.update(at(700), Decimal("1.234"))
+    tracker.power(at(730), 200)
+    tracker.update(at(730), Decimal("1.244"))
+    tracker.stop(at(735))
+    report = {"kwh": 1.244, "coverage": "complete"}
+    tracker.attach(report)
+    assert [p["kwh"] for p in report["periods"]] == [1.234, 0.01]
+    assert report["periods"][0]["ended_at"] == at(660).isoformat()
+    solar = Solar()
+    solar.update(at(600), [(at(600), Decimal(0))] * 3)
+    for t, value in [(660, "1.234"), (730, "1.244")]:
+        solar.update(at(t), [(at(t), Decimal(v)) for v in (value, 0, 0)])
+    # Both samples fall in one five-minute estimate spanning the pause.
+    assert len(solar.intervals) == 1
+    solar.attach(report, tracker.periods)
+    assert report["supply"]["intervals"] == []
+
+
+def test_continuous_tail_and_unmetered_burst():
+    tracker = PowerDelivery(START, 0)
+    for second, watts, wh in [
+        (0, 7000, 0),
+        (60, 7000, 120),
+        (120, 200, 124),
+        (150, 0, 124),
+        (180, 500, 124),
+        (206, 0, 124),
+    ]:
+        at = START + timedelta(seconds=second)
+        tracker.power(at, watts)
+        tracker.update(at, Decimal(wh) / 1000)
+    report = {"coverage": "complete", "kwh": 0.124}
+    tracker.attach(report)
+    assert report["periods"] == [
+        {
+            "started_at": START.isoformat(),
+            "ended_at": (START + timedelta(seconds=120)).isoformat(),
+            "kwh": 0.124,
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    "problem", ["missing", "gap", "ambiguous", "restart", "late", "partial", "no power"]
+)
+def test_uncertain_power(problem):
+    tracker = PowerDelivery(START, 0)
+
+    def at(seconds):
+        return START + timedelta(seconds=seconds)
+
+    if problem != "no power":
+        tracker.power(START, 7000)
+        tracker.power(at(30), None if problem == "missing" else 7000)
+    if problem == "gap":
+        tracker.power(at(121), 7000)
+    elif problem in ("ambiguous", "restart"):
+        tracker.power(at(40), 0)
+        if problem == "restart":
+            tracker.update(at(45), 0)
+        tracker.power(at(50), 2000)
+    elif problem == "late":
+        tracker.power(at(40), 0)
+        for t in (60, 120, 180):
+            tracker.update(at(t), 0)
+    end = at(240 if problem == "late" else 60)
+    tracker.update(end, 1)
+    tracker.stop(end)
+    report = {"kwh": 1, "coverage": "partial" if problem == "partial" else "complete"}
+    tracker.attach(report)
+    assert "periods" not in report

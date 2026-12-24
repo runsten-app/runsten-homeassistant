@@ -1243,3 +1243,83 @@ async def test_live_only_without_inventory_or_meter(hass, aioclient_mock):
     )
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
+
+
+async def test_period_power_without_live_sharing(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    await setup(hass, entry)
+    options = hass.config_entries.options
+    values = {
+        "track_location": False,
+        "share_sessions": True,
+        "share_periods": True,
+        "period_power": "sensor.zaptec_power",
+        "meter": OPTS["meter"],
+        "plug": OPTS["plug"],
+    }
+    flow = await options.async_init(entry.entry_id)
+    result = await options.async_configure(flow["flow_id"], values)
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options["period_power"] == values["period_power"]
+    assert not entry.options.get("share_power") and not entry.options.get(
+        "power_vehicle"
+    )
+    flow = await options.async_init(entry.entry_id)
+    await options.async_configure(flow["flow_id"], {**values, "share_periods": False})
+    await hass.async_block_till_done()
+    assert "period_power" not in entry.options
+
+
+async def test_local_power_timing(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    power = "sensor.zaptec_power"
+    entry = hosted_entry(**OPTS, share_periods=True, period_power=power)
+
+    def energy(wh):
+        hass.states.async_set(OPTS["meter"], str(wh), {"unit_of_measurement": "Wh"})
+
+    def watts(value):
+        hass.states.async_set(
+            power, str(value), {"unit_of_measurement": "W", "device_class": "power"}
+        )
+
+    energy(0)
+    hass.states.async_set(OPTS["plug"], "off")
+    with (
+        patch(
+            "custom_components.runsten.charging.async_track_time_interval",
+            return_value=lambda: None,
+        ) as timer,
+        patch.object(RunstenClient, "put_session", new_callable=AsyncMock) as put,
+        patch.object(RunstenClient, "put_power", new_callable=AsyncMock) as live,
+    ):
+        await setup(hass, entry)
+        hass.states.async_set(OPTS["plug"], "on")
+        watts(7000)
+        energy(1000)
+        await hass.async_block_till_done()
+        watts(7000)
+        energy(1000)
+        await hass.async_block_till_done()
+        watts(0)
+        energy(1361)
+        await hass.async_block_till_done()
+        hass.states.async_set(OPTS["plug"], "off")
+        energy(0)
+        await hass.async_block_till_done()
+        for call in timer.call_args_list:
+            await call.args[1](dt_util.utcnow() + timedelta(seconds=121))
+        live.assert_not_awaited()
+        put.assert_awaited_once()
+        report = put.call_args.args[2]
+        (period,) = report["periods"]
+        assert report["kwh"] == period["kwh"] == 1.361
+        assert (
+            report["started_at"]
+            < period["started_at"]
+            < period["ended_at"]
+            < report["ended_at"]
+        )
+        assert "power_w" not in report and report["vehicle"] is None
