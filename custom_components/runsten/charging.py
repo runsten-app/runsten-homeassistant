@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 from homeassistant.const import CONF_URL
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
+    async_track_point_in_utc_time,
     async_track_state_change_event,
     async_track_state_report_event,
     async_track_time_interval,
@@ -672,12 +673,23 @@ def live_sample(hass, opts, now):
 
 def track_power(hass, entry, client, current, needs_pairing):
     """Keep live updates separate from session storage, retries and solar data."""
-    stopped = sending = False
-    retry_at = None
+    stopped = sending = pending = False
+    next_send = last_sample = cancel = None
+    listeners = []
+
+    def detach():
+        nonlocal cancel, pending
+        while listeners:
+            listeners.pop()()
+        if cancel:
+            cancel()
+            cancel = None
+        pending = False
 
     def stop():
         nonlocal stopped
         stopped = True
+        detach()
 
     def enabled(opts):
         return (
@@ -688,26 +700,64 @@ def track_power(hass, entry, client, current, needs_pairing):
             and hass.states.is_state(opts["plug"], "on")
         )
 
-    async def send(now):
-        nonlocal sending, retry_at
+    async def reported(event):
+        nonlocal pending
+        if sending:
+            pending = True
+        elif cancel is None:
+            await send()
+
+    async def wake(now):
+        nonlocal cancel
+        cancel = None
+        await send(wait_for_grid=False)
+
+    async def send(*, wait_for_grid=True):
+        nonlocal sending, pending, last_sample, next_send, cancel
         opts = entry.options
-        if sending or not enabled(opts) or (retry_at and now < retry_at):
+        if not enabled(opts):
             return
+        now = dt_util.utcnow()
         reading = live_sample(hass, opts, now)
-        if not reading:
+        if not reading or reading["sampled_at"] == last_sample:
             return
+
+        # A fast sensor needs only one wake-up. Re-read the latest state at
+        # that point, so unplugging or losing the sensor cancels the upload.
+        due = next_send or now
+        if (
+            wait_for_grid
+            and opts.get("live_solar")
+            and reading["power_w"]
+            and "supply" not in reading
+        ):
+            due = max(due, now + MAX_SKEW)
+        if due > now:
+            cancel = async_track_point_in_utc_time(hass, wake, due)
+            return
+
+        # Token renewal can outlast the reading. Only an attempted upload
+        # consumes the minute, starting when the request actually goes out.
+        attempted_at = now
+
+        def can_send():
+            nonlocal attempted_at
+            at = dt_util.utcnow()
+            if not enabled(opts) or live_sample(hass, opts, at) != reading:
+                attempted_at = None
+                return False
+            attempted_at = at
+            return True
+
         sending = True
         try:
             await client.put_power(
                 opts["instance"],
                 {**reading, "vehicle": opts["power_vehicle"]},
-                can_send=lambda: (
-                    enabled(opts)
-                    and live_sample(hass, opts, dt_util.utcnow()) == reading
-                ),
+                can_send=can_send,
             )
         except RunstenRateLimitedError as err:
-            retry_at = dt_util.utcnow() + timedelta(seconds=err.retry_after or 60)
+            next_send = dt_util.utcnow() + timedelta(seconds=err.retry_after or 60)
         except RunstenAuthError:
             if enabled(opts):
                 stop()
@@ -724,7 +774,21 @@ def track_power(hass, entry, client, current, needs_pairing):
             # No matching charge or temporary outage. Never replay a sample.
             pass
         finally:
+            if attempted_at is not None:
+                last_sample = reading["sampled_at"]
+                next_send = max(next_send or now, attempted_at + timedelta(minutes=1))
             sending = False
+            if pending:
+                pending = False
+                await send()
+
+    def subscribe(sensor):
+        detach()
+        if stopped or not sensor:
+            return
+        for track in (async_track_state_change_event, async_track_state_report_event):
+            listeners.append(track(hass, sensor, reported))
 
     entry.async_on_unload(stop)
-    entry.async_on_unload(async_track_time_interval(hass, send, timedelta(minutes=1)))
+    entry.runtime_data.subscribe_power = subscribe
+    subscribe(entry.options.get("power") if entry.options.get("share_power") else None)
