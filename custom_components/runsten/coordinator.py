@@ -71,6 +71,7 @@ class RunstenCoordinator(DataUpdateCoordinator[RunstenData]):
             update_interval=UPDATE_INTERVAL,
         )
         self.client = client
+        self.subscribe_power: Callable[[str | None], None] | None = None
         self.stop_charging: Callable[[], Awaitable[None]] | None = None
         self._details_at: datetime | None = None
 

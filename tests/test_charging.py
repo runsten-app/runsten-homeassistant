@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 import pytest
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.runsten.api import (
     RunstenClient,
@@ -946,7 +947,130 @@ def test_power_sample(value, unit, expected):
     assert power_sample(state, now - timedelta(seconds=1)) is None
 
 
-async def test_live_without_sessions(hass, aioclient_mock):
+def live_entry(**extra):
+    return hosted_entry(
+        **OPTS, share_power=True, power="sensor.power", power_vehicle="car", **extra
+    )
+
+
+async def report_power(hass, watts, entity="sensor.power"):
+    hass.states.async_set(
+        entity, str(watts), {"device_class": "power", "unit_of_measurement": "W"}
+    )
+    await hass.async_block_till_done()
+
+
+async def advance_live(hass, freezer, seconds):
+    freezer.tick(timedelta(seconds=seconds))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+
+
+async def test_live_steady_reports_between_ticks(hass, aioclient_mock, freezer):
+    mock_hosted(aioclient_mock)
+    entry = live_entry()
+    await setup(hass, entry)
+    hass.states.async_set(OPTS["plug"], "on")
+    with patch.object(RunstenClient, "put_power") as put:
+        # The charger reports 31 seconds after the old upload schedule.
+        await advance_live(hass, freezer, 31)
+        for i in range(26):
+            await report_power(hass, 10000)
+            assert put.await_count == i + 1
+            assert put.call_args.args[1]["sampled_at"] == dt_util.utcnow().isoformat()
+            await advance_live(hass, freezer, 60)
+        await report_power(hass, 0)
+        assert put.call_args.args[1]["power_w"] == 0
+        await advance_live(hass, freezer, 91)
+        assert put.await_count == 27
+        assert not put.call_args.kwargs["can_send"]()
+
+
+@pytest.mark.parametrize(
+    "end", ["latest", "unplug", "opt_out", "unavailable", "unload"]
+)
+async def test_live_fast_reports(hass, aioclient_mock, freezer, end):
+    mock_hosted(aioclient_mock)
+    entry = live_entry()
+    await setup(hass, entry)
+    hass.states.async_set(OPTS["plug"], "on")
+    with patch.object(RunstenClient, "put_power") as put:
+        await report_power(hass, 7200)
+        await advance_live(hass, freezer, 10)
+        await report_power(hass, 7100)
+        await advance_live(hass, freezer, 40)
+        await report_power(hass, 6200)
+        sampled = dt_util.utcnow().isoformat()
+        assert put.await_count == 1
+        if end == "unplug":
+            hass.states.async_set(OPTS["plug"], "off")
+        elif end == "opt_out":
+            hass.config_entries.async_update_entry(
+                entry, options={**entry.options, "share_power": False}
+            )
+        elif end == "unavailable":
+            await report_power(hass, "unavailable")
+        elif end == "unload":
+            await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+        await advance_live(hass, freezer, 10)
+        if end == "latest":
+            assert put.await_count == 2
+            assert put.call_args.args[1] == {
+                "power_w": 6200,
+                "sampled_at": sampled,
+                "vehicle": "car",
+            }
+        else:
+            assert put.await_count == 1
+
+
+async def test_live_rate_limit_and_preheating(hass, aioclient_mock, freezer):
+    mock_hosted(aioclient_mock)
+    entry = live_entry()
+    await setup(hass, entry)
+    hass.states.async_set(OPTS["plug"], "on")
+    with patch.object(
+        RunstenClient,
+        "put_power",
+        side_effect=[
+            RunstenRateLimitedError(125),
+            RunstenConnectionError("no open charge"),
+            None,
+        ],
+    ) as put:
+        await report_power(hass, 6000)
+        for _ in range(2):
+            await advance_live(hass, freezer, 60)
+            await report_power(hass, 6000)
+        assert put.await_count == 1
+        await advance_live(hass, freezer, 5)
+        assert put.await_count == 2
+        await advance_live(hass, freezer, 60)
+        assert put.await_count == 2
+        assert entry.options["paired"]
+        await report_power(hass, 6200)
+        assert put.await_count == 3
+
+
+async def test_live_grid_follows_charger(hass, aioclient_mock, freezer):
+    mock_hosted(aioclient_mock)
+    entry = live_entry(
+        live_solar=True, import_power="sensor.grid_in", export_power="sensor.grid_out"
+    )
+    await setup(hass, entry)
+    hass.states.async_set(OPTS["plug"], "on")
+    with patch.object(RunstenClient, "put_power") as put:
+        await report_power(hass, 7000)
+        await advance_live(hass, freezer, 5)
+        await report_power(hass, 2000, "sensor.grid_in")
+        await report_power(hass, 0, "sensor.grid_out")
+        await advance_live(hass, freezer, 5)
+        assert put.await_count == 1
+        assert put.call_args.args[1]["supply"]["solar_w"] == 5000
+
+
+async def test_live_without_sessions(hass, aioclient_mock, freezer):
     mock_hosted(aioclient_mock)
     entry = hosted_entry(
         share_power=True,
@@ -957,12 +1081,7 @@ async def test_live_without_sessions(hass, aioclient_mock):
         place=OPTS["place"],
         paired=True,
     )
-    callbacks = []
     with (
-        patch(
-            "custom_components.runsten.charging.async_track_time_interval",
-            side_effect=lambda _, cb, period: callbacks.append(cb) or (lambda: None),
-        ),
         patch.object(
             RunstenClient,
             "put_power",
@@ -971,7 +1090,6 @@ async def test_live_without_sessions(hass, aioclient_mock):
         ) as put,
     ):
         await setup(hass, entry)
-        (send,) = callbacks
         hass.states.async_set(OPTS["plug"], "on")
 
         def power(value):
@@ -982,14 +1100,16 @@ async def test_live_without_sessions(hass, aioclient_mock):
             )
 
         power("7.2")
-        await send(dt_util.utcnow())
-        await send(dt_util.utcnow() + timedelta(minutes=3))
+        await hass.async_block_till_done()
+        freezer.tick(timedelta(minutes=3))
+        async_fire_time_changed(hass, dt_util.utcnow())
+        await hass.async_block_till_done()
         assert put.await_count == 1
         power("unavailable")
-        await send(dt_util.utcnow())
+        await hass.async_block_till_done()
         assert put.await_count == 1
         power("3.3")
-        await send(dt_util.utcnow())
+        await hass.async_block_till_done()
         assert put.await_count == 2
         assert put.call_args.args[1] == {
             "power_w": 3300,
@@ -1000,7 +1120,7 @@ async def test_live_without_sessions(hass, aioclient_mock):
         assert allowed()
         hass.states.async_set(OPTS["plug"], "off")
         assert not allowed()
-        await send(dt_util.utcnow())
+        await hass.async_block_till_done()
         assert put.await_count == 2
         assert await storage(hass, entry).async_load() is None
         await hass.config_entries.async_unload(entry.entry_id)
@@ -1146,12 +1266,7 @@ async def test_live_rejection_stops_until_repaired(hass, aioclient_mock):
     entry = hosted_entry(
         **OPTS, share_power=True, power="sensor.power", power_vehicle="car"
     )
-    callbacks = []
     with (
-        patch(
-            "custom_components.runsten.charging.async_track_time_interval",
-            side_effect=lambda _, cb, period: callbacks.append(cb) or (lambda: None),
-        ),
         patch.object(
             RunstenClient, "put_power", side_effect=RunstenNotFoundError("unpaired")
         ) as put,
@@ -1163,8 +1278,7 @@ async def test_live_rejection_stops_until_repaired(hass, aioclient_mock):
             "3200",
             {"device_class": "power", "unit_of_measurement": "W"},
         )
-        await callbacks[0](dt_util.utcnow())
-        await callbacks[0](dt_util.utcnow())
+        await hass.async_block_till_done()
         assert put.await_count == 1
         assert not entry.options["paired"]
         assert ir.async_get(hass).async_get_issue(
@@ -1197,6 +1311,9 @@ async def test_live_only_edit_preserves_cable_cycle(hass, aioclient_mock):
         assert result["type"] == "create_entry"
         await hass.async_block_till_done()
         assert entry.runtime_data is coordinator
+        with patch.object(RunstenClient, "put_power") as put:
+            await report_power(hass, 3200)
+            assert put.await_count == int(enabled)
     hass.states.async_set(OPTS["meter"], "102", {"unit_of_measurement": "kWh"})
     hass.states.async_set(OPTS["plug"], "off")
     await hass.async_block_till_done()

@@ -562,7 +562,7 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
             ):
                 errors["base"] = "duplicate"
             if not errors:
-                # The running tracker reads live options on each tick. Reloading
+                # The running tracker subscribes to live option changes. Reloading
                 # would discard the current cable cycle before unplugging.
                 if (
                     runtime
@@ -571,6 +571,12 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                     and session_options(current) == session_options(user_input)
                 ):
                     self.automatic_reload = False
+                    if runtime.subscribe_power:
+                        runtime.subscribe_power(
+                            user_input.get("power")
+                            if user_input.get("share_power")
+                            else None
+                        )
                 return self.async_create_entry(data=user_input)
             if (
                 errors
