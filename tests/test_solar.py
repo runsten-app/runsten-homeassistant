@@ -64,7 +64,7 @@ def test_gaps_and_skew():
 @pytest.mark.parametrize("disable", [True, False])
 async def test_delivery(hass, aioclient_mock, disable):
     mock_hosted(aioclient_mock)
-    entry = hosted_entry(**SOLAR)
+    entry = hosted_entry(**SOLAR, share_periods=True)
 
     def readings(charger, bought, sold):
         for name, value in zip(
@@ -111,6 +111,13 @@ async def test_delivery(hass, aioclient_mock, disable):
         supply = report["supply"]
         assert supply["method"] == "estimated"
         (interval,) = supply["intervals"]
+        (period,) = report["periods"]
+        assert (
+            period["started_at"]
+            <= interval["started_at"]
+            < interval["ended_at"]
+            <= period["ended_at"]
+        )
         assert (interval["grid_kwh"], interval["solar_kwh"]) == (0.06, 0.14)
         assert (
             report["started_at"]
@@ -259,3 +266,16 @@ async def test_pairing_survives_solar_retry(hass, aioclient_mock):
         )
         await hass.async_block_till_done()
         pair.assert_awaited_once_with(OPTS["place"], OPTS["place"], secret)
+
+
+def test_solar_across_pause():
+    tracker = Solar()
+    start = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    first, pause, end = (start + timedelta(seconds=s) for s in (30, 60, 90))
+    point(tracker, start, 0, 0, 0)
+    point(tracker, first, 1, 0, 0)
+    tracker.update(pause, [(pause, 1), (first, 0), (first, 0)])
+    point(tracker, end, 2, 0, 0)
+    report = {"coverage": "complete", "kwh": 2}
+    tracker.attach(report, [(start, first, 1), (pause, end, 1)])
+    assert report["supply"]["intervals"] == []

@@ -35,6 +35,10 @@ class Solar:
         before = self.previous
         if before and any(t <= old for t, old in zip(times, before[1], strict=True)):
             return
+        # The grid reports can arrive a few seconds later. Date the energy
+        # at the charger sample, keeping the initial baseline at plug-in.
+        if before:
+            at = times[0]
         self.previous = at, times, values
         if not before or at <= before[0] or at - before[0] > MAX_GAP:
             return
@@ -65,7 +69,7 @@ class Solar:
         if len(self.intervals) < 288:
             self.intervals.append((start, at, grid, solar))
 
-    def attach(self, report):
+    def attach(self, report, periods=None):
         """Keep ordinary session coverage independent of the optional estimate."""
         if not self.intervals or report["coverage"] != "complete":
             return
@@ -84,5 +88,9 @@ class Solar:
                     "solar_kwh": float(solar),
                 }
                 for start, end, grid, solar in self.intervals
+                # A grid reading can span a pause seen only by the charger.
+                # Leave that energy unattributed instead of guessing a split.
+                if periods is None
+                or any(a <= start and end <= b for a, b, _ in periods)
             ],
         }

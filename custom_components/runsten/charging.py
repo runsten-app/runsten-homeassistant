@@ -23,9 +23,11 @@ from .api import (
     RunstenError,
     RunstenInvalidSessionError,
     RunstenNotFoundError,
+    RunstenPeriodsUnsupportedError,
     RunstenRateLimitedError,
 )
 from .const import CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION, DOMAIN
+from .delivery import MAX_GAP, Delivery
 from .solar import MAX_SKEW, Solar
 
 _LOGGER = logging.getLogger(__name__)
@@ -98,16 +100,27 @@ def storage(hass, entry):
     return Store(hass, 1, f"runsten.charging.{entry.entry_id}")
 
 
-async def discard_supply(hass, entry):
-    """Apply solar opt-out to unsent reports even if pairing or sign-in fails."""
+async def discard_unshared_details(hass, entry):
+    """Apply opt-outs to queued reports even if pairing or sign-in fails."""
+    remove = [
+        field
+        for field, option in (
+            ("supply", "estimate_solar"),
+            ("periods", "share_periods"),
+        )
+        if not entry.options.get(option)
+    ]
+    if not remove:
+        return
     store = storage(hass, entry)
     saved = await store.async_load() or {}
     changed = False
     for queue in [saved.get("pending", []), *saved.get("retained", {}).values()]:
         for report in queue:
-            if "supply" in report:
-                del report["supply"]
-                changed = True
+            for field in remove:
+                if field in report:
+                    del report[field]
+                    changed = True
     if changed:
         await store.async_save(saved)
 
@@ -206,6 +219,7 @@ def session_options(opts):
     return (
         opts.get(CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION),
         bool(opts.get("share_sessions")),
+        bool(opts.get("share_periods")),
         bool(opts.get("estimate_solar")),
         *(
             opts.get(k)
@@ -240,6 +254,7 @@ async def _track(hass, entry, client, store, needs_pairing):
         return
     data = _queue(saved, opts["instance"])
     solar = None
+    delivery = None
     grid = (
         (opts["grid_import"], opts["grid_export"]) if opts.get("estimate_solar") else ()
     )
@@ -336,19 +351,23 @@ async def _track(hass, entry, client, store, needs_pairing):
             pass
 
     def finish():
-        nonlocal closing, solar
+        nonlocal closing, solar, delivery
         ended, confirmed = closing
         closing = None
         if not confirmed:
             data["active"]["partial"] = True
         count = len(data["pending"])
         observe(data, "off", sample(meter), ended.isoformat())
-        if solar and len(data["pending"]) > count:
-            solar.attach(data["pending"][-1])
-        solar = None
+        if len(data["pending"]) > count:
+            report = data["pending"][-1]
+            if delivery:
+                delivery.attach(report)
+            if solar:
+                solar.attach(report, delivery.periods if "periods" in report else None)
+        solar = delivery = None
 
     async def changed(event):
-        nonlocal plug, meter, closing, solar
+        nonlocal plug, meter, closing, solar, delivery
         async with lock:
             if stopped or not current():
                 return
@@ -385,6 +404,8 @@ async def _track(hass, entry, client, store, needs_pairing):
                     meter = event.data["new_state"]
                     previous = data["active"].copy()
                     reading = sample(meter)
+                    if delivery:
+                        delivery.update(at, reading[0] if reading else None, ended)
                     observe(data, "on", reading, at.isoformat())
                     closing = (
                         ended,
@@ -403,9 +424,23 @@ async def _track(hass, entry, client, store, needs_pairing):
                 closing = (at, False)
             else:
                 starting = not data.get("active")
-                observe(
-                    data, plug.state if plug else None, sample(meter), at.isoformat()
-                )
+                reading = sample(meter)
+                observe(data, plug.state if plug else None, reading, at.isoformat())
+                if not data.get("active"):
+                    delivery = None
+                elif delivery and not cable:
+                    delivery.update(at, reading[0] if reading else None)
+                elif (
+                    opts.get("share_periods")
+                    and delivery is None
+                    and reading
+                    and not meter.attributes.get("restored")
+                    and timedelta(0) <= at - meter.last_reported <= MAX_GAP
+                    and not Decimal(data["active"]["energy"])
+                ):
+                    # A sleeping meter may first confirm its plug-in value
+                    # during a scheduled pause, before any energy flowed.
+                    delivery = Delivery(at, reading[0], meter.last_reported)
                 if grid and data.get("active"):
                     if starting:
                         solar = Solar()
@@ -459,6 +494,13 @@ async def _track(hass, entry, client, store, needs_pairing):
                     entry, options={**entry.options, "paired": False}
                 )
                 needs_pairing()
+        except RunstenPeriodsUnsupportedError:
+            # Retry at the normal cadence, even across a restart. Keep the
+            # installation, key, total and any independent solar estimate.
+            async with lock:
+                if not stopped and current():
+                    data["pending"][0].pop("periods")
+                    await persist()
         except RunstenInvalidSessionError:
             async with lock:
                 if not stopped and current():

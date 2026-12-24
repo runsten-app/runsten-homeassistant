@@ -41,6 +41,10 @@ class RunstenInvalidSessionError(RunstenError):
     """Validation failed for this report, independently of other sessions."""
 
 
+class RunstenPeriodsUnsupportedError(RunstenInvalidSessionError):
+    """The server explicitly rejected the optional periods field as unknown."""
+
+
 class RunstenConnectionError(RunstenError):
     """Runsten could not be reached, or failed."""
 
@@ -227,18 +231,25 @@ class RunstenClient:
                     raise RunstenAuthError
                 if session_report and resp.status == 422:
                     raise RunstenInvalidSessionError
-                if (
-                    session_report
-                    and resp.status == 400
-                    and await _error_code(resp) == "invalid_body"
-                ):
-                    raise RunstenInvalidSessionError
+                if session_report and resp.status == 400:
+                    error = await _error_detail(resp)
+                    if error.get("code") == "invalid_body":
+                        # Only downgrade on the old schema's exact rejection.
+                        if (
+                            reading
+                            and "periods" in reading
+                            and error.get("message")
+                            == "validation failed: body.periods: unexpected property"
+                        ):
+                            raise RunstenPeriodsUnsupportedError
+                        raise RunstenInvalidSessionError
                 if resp.status == 404:
                     # An older server or proxy can return a generic 404. Only
                     # explicit refusal can discard a code or pause uploads.
                     if (
                         reading is not None
-                        and await _error_code(resp) != "charger_rejected"
+                        and (await _error_detail(resp)).get("code")
+                        != "charger_rejected"
                     ):
                         raise RunstenConnectionError("Charger endpoint unavailable")
                     raise RunstenNotFoundError(path)
@@ -258,14 +269,13 @@ class RunstenClient:
             raise RunstenConnectionError(str(err) or type(err).__name__) from err
 
 
-async def _error_code(resp: aiohttp.ClientResponse) -> str | None:
+async def _error_detail(resp: aiohttp.ClientResponse) -> dict[str, Any]:
     try:
         problem = await resp.json()
     except (aiohttp.ContentTypeError, ValueError):
-        return None
+        return {}
     error = problem.get("error") if isinstance(problem, dict) else None
-    code = error.get("code") if isinstance(error, dict) else None
-    return code if isinstance(code, str) else None
+    return error if isinstance(error, dict) else {}
 
 
 def _retry_after(resp: aiohttp.ClientResponse) -> float | None:

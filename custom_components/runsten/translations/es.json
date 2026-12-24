@@ -100,6 +100,7 @@
         "data": {
           "track_location": "Seguir la posición de los vehículos",
           "share_sessions": "Compartir cargas finalizadas",
+          "share_periods": "Compartir los períodos de carga",
           "meter": "Contador acumulado del cargador",
           "plug": "Cable conectado",
           "pairing": "Código de vinculación",
@@ -116,6 +117,7 @@
         "data_description": {
           "track_location": "Un rastreador de dispositivo por vehículo, en su última posición conocida. Si se desactiva, los rastreadores se eliminan.",
           "share_sessions": "Al desconectar, enviar inicio, fin y energía a Runsten sin historial del hogar. Desactivar para detener y borrar los envíos pendientes.",
+          "share_periods": "En las sesiones finalizadas, enviar el inicio, el fin y los kWh de cada período de carga. Así se muestran las pausas.",
           "pairing": "Usa HTTPS para conectarte a Runsten y compartir sesiones de carga. Crea un código en Instalaciones de carga en los ajustes de Runsten y pégalo en las opciones de la integración.",
           "estimate_solar": "Activa esta opción solo si tienes un cargador y paneles solares, sin batería doméstica ni otros generadores. Al desconectar se envían los kWh estimados de la red y del sol. Las lecturas de la vivienda se quedan aquí.",
           "live_solar": "Solo para un cargador con paneles solares, sin almacenamiento ni otros generadores. Elige dos sensores distintos en W o kW sin valores negativos. Si la parte solar estimada es positiva, Runsten puede deducir de los valores compartidos la potencia que toda la vivienda toma de la red."
