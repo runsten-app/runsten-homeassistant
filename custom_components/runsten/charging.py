@@ -93,12 +93,22 @@ def _advance(active, reading, at):
         if value < last:
             last = Decimal(0)
     if value < last:
+        # Keep a provisional baseline below the high point. Only an
+        # unresolved drop at unplug can contribute this partial energy.
         active.setdefault("dip_at", at)
+        active["dip_low"] = min(active.get("dip_low", value), value)
+        active["dip_last"] = value
+        active["dip_resolution"] = max(
+            active.get("dip_resolution", resolution), resolution
+        )
         return False
     # Only a short correction back to the same value is unambiguous.
     dip = active.pop("dip_at", None)
-    if dip is not None and (value != last or not _near(dip, at, MAX_GAP)):
-        active["partial"] = True
+    if dip is not None:
+        for key in ("dip_low", "dip_last", "dip_resolution"):
+            del active[key]
+        if value != last or not _near(dip, at, MAX_GAP):
+            active["partial"] = True
     active["energy"] = str(Decimal(active["energy"]) + value - last)
     active["last"] = str(value)
     active["resolution"] = str(max(Decimal(active["resolution"]), resolution))
@@ -118,6 +128,13 @@ def _finalize(data, at):
         "zero_at" in active and not _near(active["zero_at"], at, RESET_SKEW)
     ):
         active["partial"] = True
+    if "dip_at" in active:
+        active["energy"] = str(
+            Decimal(active["energy"]) + (active["dip_last"] - active["dip_low"])
+        )
+        active["resolution"] = str(
+            max(Decimal(active["resolution"]), active["dip_resolution"])
+        )
     if Decimal(active["energy"]) > 0 and at > active["started"]:
         data.setdefault("pending", []).append(
             {
@@ -301,6 +318,9 @@ async def _track(hass, entry, client, store, needs_pairing):
         # A low outlier must never become the baseline for solar energy
         # when the counter returns to its previous value.
         if "dip_at" in data["active"] or "zero_at" in data["active"]:
+            # A grid reset may occur before the charger recovers. Never
+            # estimate across the unobserved interval.
+            solar.previous = None
             return
         samples = []
         for entity in (opts["meter"], *grid):
@@ -488,6 +508,7 @@ async def _track(hass, entry, client, store, needs_pairing):
                 elif (
                     opts.get("share_periods")
                     and delivery is None
+                    and accepted
                     and reading
                     and not meter.attributes.get("restored")
                     and timedelta(0) <= at - meter.last_reported <= MAX_GAP

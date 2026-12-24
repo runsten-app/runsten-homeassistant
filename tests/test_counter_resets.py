@@ -132,3 +132,86 @@ async def test_restart_after_zero(hass, cycle):
     assert queued[0]["coverage"] == "partial"
     assert queued[0]["kwh"] == 1.2
     assert "periods" not in queued[0]
+
+
+@pytest.mark.parametrize("scenario", ["reset", "restart", "rebound", "grid_reset"])
+async def test_nonzero_baseline(hass, aioclient_mock, freezer, scenario):
+    mock_hosted(aioclient_mock)
+    solar = scenario == "grid_reset"
+    entry = hosted_entry(
+        **OPTS,
+        share_periods=not solar,
+        estimate_solar=solar,
+        grid_import="sensor.bought",
+        grid_export="sensor.sold",
+    )
+
+    def energy(entity, value):
+        hass.states.async_set(
+            entity,
+            str(value),
+            {
+                "unit_of_measurement": "kWh",
+                "device_class": "energy",
+                "state_class": "total_increasing",
+            },
+        )
+
+    energy(OPTS["meter"], "100.000")
+    energy("sensor.bought", 10)
+    energy("sensor.sold", 2)
+    hass.states.async_set(OPTS["plug"], "off")
+    with (
+        patch(
+            "custom_components.runsten.charging.async_track_time_interval",
+            return_value=lambda: None,
+        ) as timer,
+        patch.object(RunstenClient, "put_session") as put,
+    ):
+        await setup(hass, entry)
+        if scenario == "rebound":
+            freezer.tick(timedelta(seconds=100))
+        hass.states.async_set(OPTS["plug"], "on")
+        await hass.async_block_till_done()
+
+        async def sample(value):
+            freezer.tick(timedelta(seconds=10))
+            energy(OPTS["meter"], value)
+            await hass.async_block_till_done()
+
+        if solar:
+            # The charger advances while both grid reports are stale.
+            freezer.tick(timedelta(seconds=10))
+            await sample("100.500")
+        await sample("100.200" if solar else "1.000")
+        if solar:
+            energy("sensor.bought", 0)
+            await hass.async_block_till_done()
+            energy("sensor.bought", "10.1")
+            energy("sensor.sold", 2)
+            await hass.async_block_till_done()
+        if scenario == "rebound":
+            await sample("100.000")
+        await sample("100.500" if scenario in ("rebound", "grid_reset") else "1.500")
+        freezer.tick(timedelta(seconds=1))
+        hass.states.async_set(OPTS["plug"], "off")
+        await hass.async_block_till_done()
+        if scenario == "restart":
+            await hass.config_entries.async_reload(entry.entry_id)
+            report = (await storage(hass, entry).async_load())["pending"][0]
+        else:
+            await sample(
+                "100.500" if scenario in ("rebound", "grid_reset") else "1.500"
+            )
+            await timer.call_args.args[1](dt_util.utcnow() + timedelta(seconds=121))
+            report = put.call_args.args[2]
+        assert report["kwh"] == 0.5
+        assert "supply" not in report
+        if solar:
+            assert report["coverage"] == "complete"
+        elif scenario == "rebound":
+            assert report["coverage"] == "complete"
+            assert report["periods"][0]["kwh"] == 0.5
+        else:
+            assert report["coverage"] == "partial"
+            assert "periods" not in report
