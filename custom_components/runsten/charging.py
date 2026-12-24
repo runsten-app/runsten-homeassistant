@@ -736,22 +736,28 @@ def track_power(hass, entry, client, current, needs_pairing):
             cancel = async_track_point_in_utc_time(hass, wake, due)
             return
 
+        # Token renewal can outlast the reading. Only an attempted upload
+        # consumes the minute, starting when the request actually goes out.
+        attempted_at = now
+
+        def can_send():
+            nonlocal attempted_at
+            at = dt_util.utcnow()
+            if not enabled(opts) or live_sample(hass, opts, at) != reading:
+                attempted_at = None
+                return False
+            attempted_at = at
+            return True
+
         sending = True
-        last_sample = reading["sampled_at"]
-        next_send = now + timedelta(minutes=1)
         try:
             await client.put_power(
                 opts["instance"],
                 {**reading, "vehicle": opts["power_vehicle"]},
-                can_send=lambda: (
-                    enabled(opts)
-                    and live_sample(hass, opts, dt_util.utcnow()) == reading
-                ),
+                can_send=can_send,
             )
         except RunstenRateLimitedError as err:
-            next_send = max(
-                next_send, dt_util.utcnow() + timedelta(seconds=err.retry_after or 60)
-            )
+            next_send = dt_util.utcnow() + timedelta(seconds=err.retry_after or 60)
         except RunstenAuthError:
             if enabled(opts):
                 stop()
@@ -768,6 +774,9 @@ def track_power(hass, entry, client, current, needs_pairing):
             # No matching charge or temporary outage. Never replay a sample.
             pass
         finally:
+            if attempted_at is not None:
+                last_sample = reading["sampled_at"]
+                next_send = max(next_send or now, attempted_at + timedelta(minutes=1))
             sending = False
             if pending:
                 pending = False

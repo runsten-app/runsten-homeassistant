@@ -1440,3 +1440,29 @@ async def test_local_power_timing(hass, aioclient_mock):
             < report["ended_at"]
         )
         assert "power_w" not in report and report["vehicle"] is None
+
+
+async def test_live_replaced_during_token_renewal(hass, aioclient_mock, freezer):
+    mock_hosted(aioclient_mock)
+    entry = live_entry()
+    await setup(hass, entry)
+    hass.states.async_set(OPTS["plug"], "on")
+    sent = []
+
+    async def upload(instance, reading, *, can_send):
+        if reading["power_w"] == 7200:
+            freezer.tick(timedelta(seconds=2))
+            hass.states.async_set(
+                "sensor.power",
+                "0",
+                {"device_class": "power", "unit_of_measurement": "W"},
+            )
+            await asyncio.sleep(0)
+        if can_send():
+            sent.append(reading["power_w"])
+
+    with patch.object(RunstenClient, "put_power", side_effect=upload):
+        await report_power(hass, 7200)
+        assert sent == [0]
+        await advance_live(hass, freezer, 60)
+        assert sent == [0]
