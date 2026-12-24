@@ -153,7 +153,11 @@ including rejected ones.
 After unplugging, the first minute allows final meter readings to arrive. During
 the next minute, a changed or invalid reading marks the frozen total partial.
 Reconnecting ends this check early. Later readings cannot revise a finished session.
-Counter resets and missing samples also mark the total partial. A restart during a session
+If the charger clears its session counter within five seconds before or after
+unplugging, Home Assistant keeps the last measured total and delivery periods.
+A temporary dip to a nonzero value followed by a return to the previous reading
+within 90 seconds adds no energy. Missing readings, unresolved drops and resets
+away from unplugging still mark the total partial. A restart during a session
 or a lost cable signal discards that uncertain session. Sharing starts at the next
 observed connection. Check totals against the charger’s independent session counter,
 including overnight and paused sessions.
