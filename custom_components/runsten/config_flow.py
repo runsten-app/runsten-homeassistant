@@ -293,6 +293,7 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 default=current.get(CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION),
             ): bool,
             vol.Optional("share_sessions"): bool,
+            vol.Optional("share_periods"): bool,
             vol.Optional("share_power"): bool,
             vol.Optional("power"): EntitySelector(
                 EntitySelectorConfig(domain="sensor", device_class="power")
@@ -353,6 +354,7 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 user_input.pop("import_power", None)
                 user_input.pop("export_power", None)
             if not user_input.get("share_sessions"):
+                user_input.pop("share_periods", None)
                 user_input.pop("estimate_solar", None)
                 user_input.pop("meter", None)
             if user_input.get("estimate_solar"):

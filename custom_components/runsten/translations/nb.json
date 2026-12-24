@@ -82,6 +82,7 @@
         "data": {
           "track_location": "Spor posisjonen til kjøretøyene",
           "share_sessions": "Del fullførte ladeøkter",
+          "share_periods": "Del ladeperioder",
           "meter": "Samlet energimåler for laderen",
           "plug": "Kabel tilkoblet",
           "pairing": "Paringskode",
@@ -98,6 +99,7 @@
         "data_description": {
           "track_location": "En enhetssporing for hvert kjøretøy, på siste kjente posisjon. Når det er slått av, fjernes sporingene.",
           "share_sessions": "Send start, slutt og energi til Runsten etter frakobling uten husholdningens historikk. Slå av for å stoppe og slette ventende økter.",
+          "share_periods": "Send start, slutt og kWh for hver ladeperiode i fullførte økter. Dette viser pausene i ladingen.",
           "pairing": "Koble til Runsten via HTTPS for å dele ladeøkter. Opprett en ny kode under Ladeinstallasjoner i Runsten-innstillingene og lim den inn i integrasjonsalternativene.",
           "estimate_solar": "Aktiver bare med én lader og solceller, uten hjemmebatteri eller annen strømproduksjon. Når kabelen kobles fra, sendes beregnede kWh fra nettet og sola. Målingene for boligen blir her.",
           "live_solar": "Bare for én lader med solceller uten lagring eller annen produksjon. Velg to separate sensorer i W eller kW uten negative verdier. Når den anslåtte solandelen er positiv, kan Runsten beregne hvor mye effekt hele boligen trekker fra strømnettet ut fra de delte verdiene."

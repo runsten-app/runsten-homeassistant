@@ -105,7 +105,12 @@ Home Assistant sends the plug-in and unplug times, charger energy in kWh, resolu
 coverage, place and stable identifiers. Runsten matches the vehicle. No live readings,
 household history or charger commands are sent. Completed reports retry after outages.
 
-When the meter reports frequently enough, the same report includes the start, end
+**Share charging periods** is optional and off by default, including after an
+upgrade. Enable it alongside completed sessions to let Runsten distinguish
+pauses and multiple charges during one plug-in. Turning it off removes period
+details from queued reports. Solar estimates are controlled separately.
+
+When enabled and the meter reports frequently enough, the report includes the start, end
 and metered kWh of each delivery period. Consecutive increases form one period.
 An unchanged reading separates periods, so a scheduled pause can be distinguished
 from a continuous charge. The times reflect meter reports and can differ from the

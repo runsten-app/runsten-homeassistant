@@ -98,7 +98,7 @@ async def test_routes(hass, aioclient_mock, hosted):
 
 async def test_retry(hass, aioclient_mock):
     mock_hosted(aioclient_mock)
-    entry = hosted_entry(**OPTS)
+    entry = hosted_entry(**OPTS, share_periods=True)
 
     def energy(value):
         hass.states.async_set(

@@ -10,9 +10,9 @@ MAX_PERIODS = 512
 class Delivery:
     """Track only periods whose energy can be placed between nearby reports."""
 
-    def __init__(self, at, value):
+    def __init__(self, at, value, reported_at=None):
         """Start with the same counter baseline as the plug-in total."""
-        self.previous = at, value
+        self.previous = at, value, reported_at or at
         self.periods = []
         self.valid = True
 
@@ -20,14 +20,14 @@ class Delivery:
         """Use actual counter increments, clipping late reports at unplug."""
         if not self.valid:
             return
-        start, last = self.previous
-        self.previous = at, value
+        start, last, reported_at = self.previous
+        self.previous = at, value, at
         if value is None or value < last or at < start:
             self.valid = False
             return
         if value == last:
             return
-        if at - start > MAX_GAP or at == start:
+        if at - reported_at > MAX_GAP or at == start:
             self.valid = False
             return
 

@@ -107,6 +107,7 @@ async def test_schema_rejection(hass, aioclient_mock, legacy):
     entry = hosted_entry(
         **OPTS,
         estimate_solar=True,
+        share_periods=True,
         grid_import="sensor.bought",
         grid_export="sensor.sold",
     )
@@ -170,3 +171,31 @@ def test_period_limit_never_truncates_energy():
     report = {"coverage": "complete", "kwh": 513}
     tracker.attach(report)
     assert "periods" not in report
+
+
+@pytest.mark.parametrize("age", [30, 60])
+def test_cached_baseline(age):
+    tracker = Delivery(START, 1, START - timedelta(seconds=age))
+    tracker.update(START + timedelta(seconds=60), 2)
+    report = {"coverage": "complete", "kwh": 1}
+    tracker.attach(report)
+    if age == 30:
+        assert report["periods"][0]["started_at"] == START.isoformat()
+    else:
+        assert "periods" not in report
+
+
+async def test_periods_opt_out(hass, aioclient_mock):
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS)
+    await storage(hass, entry).async_save(
+        {
+            "instance": "garage",
+            "pending": [{"key": "a", "kwh": 2, "periods": [{"kwh": 2}]}],
+            "retained": {"other": [{"key": "b", "kwh": 3, "periods": [{"kwh": 3}]}]},
+        }
+    )
+    await setup(hass, entry)
+    saved = await storage(hass, entry).async_load()
+    assert saved["pending"] == [{"key": "a", "kwh": 2}]
+    assert saved["retained"]["other"] == [{"key": "b", "kwh": 3}]
