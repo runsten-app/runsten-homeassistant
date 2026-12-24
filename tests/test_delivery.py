@@ -229,11 +229,12 @@ def test_power_only_times_metered_energy():
     tracker.power(at(670), 0)
     tracker.update(at(680), Decimal("1.234"))
     # A separate 200 W draw must not enlarge the first period.
-    tracker.power(at(700), 200)
-    tracker.update(at(700), Decimal("1.234"))
-    tracker.power(at(730), 200)
-    tracker.update(at(730), Decimal("1.244"))
-    tracker.stop(at(735))
+    for t in (740, 800, 860):
+        tracker.update(at(t), Decimal("1.234"))
+    tracker.power(at(860), 200)
+    tracker.power(at(890), 200)
+    tracker.update(at(890), Decimal("1.244"))
+    tracker.stop(at(895))
     report = {"kwh": 1.244, "coverage": "complete"}
     tracker.attach(report)
     assert [p["kwh"] for p in report["periods"]] == [1.234, 0.01]
@@ -291,6 +292,8 @@ def test_uncertain_power(problem):
         if problem == "restart":
             tracker.update(at(45), 0)
         tracker.power(at(50), 2000)
+        if problem == "restart":
+            tracker.update(at(55), 0)
     elif problem == "late":
         tracker.power(at(40), 0)
         for t in (60, 120, 180):
@@ -299,5 +302,17 @@ def test_uncertain_power(problem):
     tracker.update(end, 1)
     tracker.stop(end)
     report = {"kwh": 1, "coverage": "partial" if problem == "partial" else "complete"}
+    tracker.attach(report)
+    assert "periods" not in report
+
+
+def test_meter_step_just_before_power_restart():
+    tracker = PowerDelivery(START, 0)
+    tracker.power(START, 7000)
+    tracker.power(START + timedelta(seconds=40), 0)
+    tracker.update(START + timedelta(seconds=60), 1)
+    tracker.power(START + timedelta(seconds=61), 7000)
+    tracker.stop(START + timedelta(seconds=80))
+    report = {"coverage": "complete", "kwh": 1}
     tracker.attach(report)
     assert "periods" not in report

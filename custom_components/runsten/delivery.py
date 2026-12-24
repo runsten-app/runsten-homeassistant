@@ -71,6 +71,7 @@ class PowerDelivery(Delivery):
         super().__init__(at, value, reported_at)
         self.active = False
         self.last_power = None
+        self.late_step = None
 
     def power(self, at, watts):
         """Keep sustained power in one burst even when the meter is unchanged."""
@@ -91,6 +92,11 @@ class PowerDelivery(Delivery):
             start, _, energy = self.periods[-1]
             self.periods[-1] = start, at, energy
         elif len(self.periods) < MAX_PERIODS:
+            # A meter step can precede the first power report of a restart.
+            if self.late_step is not None and at - self.late_step <= MAX_GAP:
+                self.valid = False
+                return
+            self.late_step = None
             self.periods.append((at, at, Decimal(0)))
             self.active = True
         else:
@@ -115,14 +121,16 @@ class PowerDelivery(Delivery):
         first, last, energy = self.periods[-1]
         if len(self.periods) > 1:
             previous_end = self.periods[-2][1]
-            if start < previous_end or (
-                start < first and at <= previous_end + MAX_COUNTER_LAG
-            ):
+            # A flat report after restarting cannot settle the prior burst.
+            # Its first ambiguous increase invalidates the whole breakdown.
+            if start < previous_end or at <= previous_end + MAX_COUNTER_LAG:
                 self.valid = False
                 return
         if at < first or at - last > (MAX_GAP if self.active else MAX_COUNTER_LAG):
             self.valid = False
             return
+        if not self.active:
+            self.late_step = at
         self.periods[-1] = first, last, energy + delta
 
     def attach(self, report):

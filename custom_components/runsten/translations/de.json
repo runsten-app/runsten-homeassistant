@@ -119,7 +119,7 @@
           "track_location": "Ein Device-Tracker für jedes Fahrzeug, an seiner letzten bekannten Position. Ausgeschaltet werden die Tracker entfernt.",
           "share_sessions": "Nach dem Abstecken Beginn, Ende und Energie an Runsten senden, ohne Haushaltsverlauf. Ausschalten beendet die Übertragung und löscht ausstehende Daten.",
           "share_periods": "Bei abgeschlossenen Ladevorgängen Beginn, Ende und kWh jeder Ladephase senden. Dadurch werden Ladepausen sichtbar.",
-          "period_power": "Bei einem langsamen Energiezähler die Ladephasen lokal über die Ladeleistung bestimmen. Keine Live-Freigabe oder Fahrzeugauswahl erforderlich.",
+          "period_power": "Wenn der Zähler häufig denselben Wert meldet, die Ladephasen lokal über die Ladeleistung bestimmen. Keine Live-Freigabe oder Fahrzeugauswahl erforderlich.",
           "pairing": "Verbinde dich über HTTPS mit Runsten, um Ladevorgänge zu teilen. Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein.",
           "estimate_solar": "Nur bei einer Wallbox und einer Solaranlage ohne Hausspeicher oder weitere Stromerzeuger aktivieren. Nach dem Abstecken werden die geschätzten kWh aus Netz und Sonne übertragen. Die Hausmesswerte bleiben lokal.",
           "live_solar": "Nur für eine Ladestation mit Solaranlage ohne Speicher oder weitere Erzeuger. Zwei getrennte Sensoren in W oder kW ohne negative Werte wählen. Bei einem positiven geschätzten Solaranteil kann Runsten aus den geteilten Werten den Netzbezug des gesamten Haushalts ableiten."
