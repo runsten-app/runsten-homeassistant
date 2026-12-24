@@ -101,6 +101,7 @@
           "track_location": "De positie van de voertuigen volgen",
           "share_sessions": "Voltooide laadsessies delen",
           "share_periods": "Laadperioden delen",
+          "period_power": "Vermogenssensor voor laadperioden (optioneel)",
           "meter": "Cumulatieve energiemeter van de laadpaal",
           "plug": "Kabel aangesloten",
           "pairing": "Koppelcode",
@@ -118,6 +119,7 @@
           "track_location": "Een apparaattracker per voertuig, op de laatst bekende positie. Uitgeschakeld worden de trackers verwijderd.",
           "share_sessions": "Stuur na het loskoppelen begin, einde en energie naar Runsten zonder huishoudgeschiedenis. Schakel uit om te stoppen en wachtende sessies te wissen.",
           "share_periods": "Stuur bij afgeronde laadsessies het begin, het einde en de kWh van elke laadperiode. Zo worden laadpauzes zichtbaar.",
+          "period_power": "Als de meter vaak dezelfde waarde doorgeeft, gebruik dan het vermogen van de laadpaal om lokaal de laadperioden te bepalen. Live delen en voertuigkeuze zijn niet nodig.",
           "pairing": "Maak via HTTPS verbinding met Runsten om laadsessies te delen. Maak een code bij Laadinstallaties in de instellingen van Runsten en plak deze in de integratieopties.",
           "estimate_solar": "Schakel dit alleen in bij één laadpaal en zonnepanelen, zonder thuisbatterij of andere opwekking. Na het loskoppelen worden de geschatte kWh uit het net en van de zon gedeeld. De meterstanden van je woning blijven hier.",
           "live_solar": "Alleen voor één laadpaal met zonnepanelen zonder opslag of andere opwekking. Kies twee aparte sensoren in W of kW zonder negatieve waarden. Bij een positief geschat aandeel zonne-energie kan Runsten uit de gedeelde waarden de netafname van de hele woning afleiden."

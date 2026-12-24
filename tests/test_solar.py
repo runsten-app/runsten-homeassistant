@@ -62,7 +62,8 @@ def test_gaps_and_skew():
 
 
 @pytest.mark.parametrize("disable", [True, False])
-async def test_delivery(hass, aioclient_mock, disable):
+@pytest.mark.parametrize("reset", [False, True])
+async def test_delivery(hass, aioclient_mock, disable, reset):
     mock_hosted(aioclient_mock)
     entry = hosted_entry(**SOLAR, share_periods=True)
 
@@ -100,9 +101,14 @@ async def test_delivery(hass, aioclient_mock, disable):
         await hass.async_block_till_done()
         readings(1200, 42060, 7000)
         await hass.async_block_till_done()
+        if reset:
+            readings(1100, 42060, 7000)
+            await hass.async_block_till_done()
+            readings(1200, 42060, 7000)
+            await hass.async_block_till_done()
         hass.states.async_set("binary_sensor.plug", "off")
         await hass.async_block_till_done()
-        readings(1200, 42060, 7000)
+        readings(0 if reset else 1200, 42060, 7000)
         await hass.async_block_till_done()
         now = dt_util.utcnow()
         await callbacks[-1](now + timedelta(seconds=121))
@@ -173,6 +179,8 @@ async def test_delivery(hass, aioclient_mock, disable):
         assert put.call_args.args[:2] == initial.args[:2]
         assert ("supply" in put.call_args.args[2]) != disable
         assert put.call_args.args[2]["kwh"] == 0.2
+        if not disable:
+            assert put.call_args.args[2] == report
 
 
 async def test_options(hass, aioclient_mock):

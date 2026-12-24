@@ -396,6 +396,9 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
             ): bool,
             vol.Optional("share_sessions"): bool,
             vol.Optional("share_periods"): bool,
+            vol.Optional("period_power"): EntitySelector(
+                EntitySelectorConfig(domain="sensor", device_class="power")
+            ),
             vol.Optional("share_power"): bool,
             vol.Optional("power"): EntitySelector(
                 EntitySelectorConfig(domain="sensor", device_class="power")
@@ -459,6 +462,8 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 user_input.pop("share_periods", None)
                 user_input.pop("estimate_solar", None)
                 user_input.pop("meter", None)
+            if not user_input.get("share_periods"):
+                user_input.pop("period_power", None)
             if user_input.get("estimate_solar"):
                 counters = [
                     user_input.get(k) for k in ("meter", "grid_import", "grid_export")
@@ -520,8 +525,15 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
             if URL(self.config_entry.data[CONF_URL]).scheme != "https":
                 errors = {"base": "https_required"}
             elif (
-                user_input.get("share_sessions") and not user_input.get("meter")
-            ) or not user_input.get("plug"):
+                (user_input.get("share_sessions") and not user_input.get("meter"))
+                or not user_input.get("plug")
+                or user_input.get("period_power")
+                in {
+                    user_input.get(k)
+                    for k in ("meter", "grid_import", "grid_export", "plug")
+                    if user_input.get(k)
+                }
+            ):
                 errors["base"] = "sensors"
             elif any(
                 other.entry_id != self.config_entry.entry_id
@@ -529,14 +541,21 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                     other.options.get("share_sessions")
                     or other.options.get("share_power")
                 )
-                and any(
-                    user_input.get(k)
-                    and other.options.get(k) == user_input[k]
-                    and (k == "plug" or other.options.get(mode))
-                    for k, mode in (
-                        ("meter", "share_sessions"),
-                        ("plug", None),
-                        ("power", "share_power"),
+                and (
+                    other.options.get("plug") == user_input["plug"]
+                    or (
+                        user_input.get("meter")
+                        and other.options.get("share_sessions")
+                        and other.options.get("meter") == user_input["meter"]
+                    )
+                    or any(
+                        user_input.get(k)
+                        and user_input[k]
+                        in (
+                            other.options.get("power"),
+                            other.options.get("period_power"),
+                        )
+                        for k in ("power", "period_power")
                     )
                 )
                 for other in self.hass.config_entries.async_entries(DOMAIN)

@@ -130,11 +130,25 @@ upgrade. Enable it alongside completed sessions to let Runsten distinguish
 pauses and multiple charges during one plug-in. Turning it off removes period
 details from queued reports. Solar estimates are controlled separately.
 
-When enabled and the meter reports frequently enough, the report includes the start, end
+By default, the energy meter supplies the start, end
 and metered kWh of each delivery period. Consecutive increases form one period.
 An unchanged reading separates periods, so a scheduled pause can be distinguished
 from a continuous charge. The times reflect meter reports and can differ from the
 actual start or stop by a polling interval. No power sensor is required.
+
+If your meter reports every minute but its value changes only every few minutes,
+select **Power sensor for charging periods (optional)**. Home Assistant uses the
+charger's power (W or kW) locally to time periods. You can leave live sharing off
+and the vehicle unassigned. Only the meter supplies kWh.
+
+Power above 100 W starts a period. A reading at or below 100 W or unplugging
+ends it at the last active reading (at the stop time for a single reading).
+A continuous 200 W tail therefore stays in the same period. A meter increase
+can arrive up to three minutes after the period ends without extending it.
+Home Assistant sends only the total if a new period starts within 90 seconds
+of a delayed increase, or if the meter advances after a restart within three
+minutes of the previous period ending. An unchanged reading does not resolve
+that uncertainty. Active power reports must also be at most 90 seconds apart.
 
 If an increase spans more than 90 seconds between reports, the baseline is stale,
 or the session would exceed 512 periods, Home Assistant sends the plug-in total
@@ -153,7 +167,11 @@ including rejected ones.
 After unplugging, the first minute allows final meter readings to arrive. During
 the next minute, a changed or invalid reading marks the frozen total partial.
 Reconnecting ends this check early. Later readings cannot revise a finished session.
-Counter resets and missing samples also mark the total partial. A restart during a session
+If the charger clears its session counter within five seconds before or after
+unplugging, Home Assistant keeps the last measured total and delivery periods.
+A temporary dip to a nonzero value followed by a return to the previous reading
+within 90 seconds adds no energy. Missing readings, unresolved drops and resets
+away from unplugging still mark the total partial. A restart during a session
 or a lost cable signal discards that uncertain session. Sharing starts at the next
 observed connection. Check totals against the charger’s independent session counter,
 including overnight and paused sessions.

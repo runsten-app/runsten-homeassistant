@@ -27,10 +27,11 @@ from .api import (
     RunstenRateLimitedError,
 )
 from .const import CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION, DOMAIN
-from .delivery import MAX_GAP, Delivery
+from .delivery import MAX_GAP, Delivery, PowerDelivery
 from .solar import MAX_SKEW, Solar
 
 _LOGGER = logging.getLogger(__name__)
+RESET_SKEW = timedelta(seconds=5)
 CLOSING_WINDOW = timedelta(minutes=1)
 FINALIZE_AFTER = CLOSING_WINDOW + timedelta(minutes=1)
 
@@ -69,30 +70,82 @@ def observe(data, plugged, reading, at):
     data["ready"] = plugged == "off"
     if active is None:
         return
+    accepted = _advance(active, reading, at)
+    if plugged == "off":
+        _finalize(data, at)
+    return accepted
+
+
+def _advance(active, reading, at):
+    """Keep the previous high point until a lower report can be explained."""
     if reading is None:
         active["partial"] = True
-    else:
-        value, resolution = reading
-        last = Decimal(active.get("last", str(value)))
+        return False
+    value, resolution = reading
+    last = Decimal(active.get("last", str(value)))
+    if not value and last:
+        # Keep the first zero. A repeated zero much later at unplug
+        # must not turn a mid-session reset into a confirmed end.
+        active.setdefault("zero_at", at)
+        return False
+    if active.pop("zero_at", None) is not None:
+        active["partial"] = True
         if value < last:
+            last = Decimal(0)
+    if value < last:
+        # Keep a provisional baseline below the high point. Only an
+        # unresolved drop at unplug can contribute this partial energy.
+        active.setdefault("dip_at", at)
+        active["dip_low"] = min(active.get("dip_low", value), value)
+        active["dip_last"] = value
+        active["dip_resolution"] = max(
+            active.get("dip_resolution", resolution), resolution
+        )
+        return False
+    # Only a short correction back to the same value is unambiguous.
+    dip = active.pop("dip_at", None)
+    if dip is not None:
+        for key in ("dip_low", "dip_last", "dip_resolution"):
+            del active[key]
+        if value != last or not _near(dip, at, MAX_GAP):
             active["partial"] = True
-        else:
-            active["energy"] = str(Decimal(active["energy"]) + value - last)
-        active["last"] = str(value)
-        active["resolution"] = str(max(Decimal(active["resolution"]), resolution))
-    if plugged == "off":
-        del data["active"]
-        if Decimal(active["energy"]) > 0 and at > active["started"]:
-            data.setdefault("pending", []).append(
-                {
-                    "key": uuid4().hex,
-                    "started_at": active["started"],
-                    "ended_at": at,
-                    "kwh": float(active["energy"]),
-                    "resolution_kwh": float(active["resolution"]),
-                    "coverage": "partial" if active["partial"] else "complete",
-                }
-            )
+    active["energy"] = str(Decimal(active["energy"]) + value - last)
+    active["last"] = str(value)
+    active["resolution"] = str(max(Decimal(active["resolution"]), resolution))
+    return True
+
+
+def _near(first, second, limit):
+    a = dt_util.parse_datetime(first)
+    b = dt_util.parse_datetime(second)
+    return a is not None and b is not None and abs(a - b) <= limit
+
+
+def _finalize(data, at):
+    active = data.pop("active")
+    data["ready"] = True
+    if "dip_at" in active or (
+        "zero_at" in active and not _near(active["zero_at"], at, RESET_SKEW)
+    ):
+        active["partial"] = True
+    if "dip_at" in active:
+        active["energy"] = str(
+            Decimal(active["energy"]) + (active["dip_last"] - active["dip_low"])
+        )
+        active["resolution"] = str(
+            max(Decimal(active["resolution"]), active["dip_resolution"])
+        )
+    if Decimal(active["energy"]) > 0 and at > active["started"]:
+        data.setdefault("pending", []).append(
+            {
+                "key": uuid4().hex,
+                "started_at": active["started"],
+                "ended_at": at,
+                "kwh": float(active["energy"]),
+                "resolution_kwh": float(active["resolution"]),
+                "coverage": "partial" if active["partial"] else "complete",
+            }
+        )
 
 
 def storage(hass, entry):
@@ -220,6 +273,7 @@ def session_options(opts):
         opts.get(CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION),
         bool(opts.get("share_sessions")),
         bool(opts.get("share_periods")),
+        opts.get("period_power") if opts.get("share_periods") else None,
         bool(opts.get("estimate_solar")),
         *(
             opts.get(k)
@@ -253,6 +307,7 @@ async def _track(hass, entry, client, store, needs_pairing):
     if not opts.get("share_sessions"):
         return
     data = _queue(saved, opts["instance"])
+    period_power = opts.get("period_power") if opts.get("share_periods") else None
     solar = None
     delivery = None
     grid = (
@@ -260,6 +315,13 @@ async def _track(hass, entry, client, store, needs_pairing):
     )
 
     def estimate(at, event=None):
+        # A low outlier must never become the baseline for solar energy
+        # when the counter returns to its previous value.
+        if "dip_at" in data["active"] or "zero_at" in data["active"]:
+            # A grid reset may occur before the charger recovers. Never
+            # estimate across the unobserved interval.
+            solar.previous = None
+            return
         samples = []
         for entity in (opts["meter"], *grid):
             state = meter if entity == opts["meter"] else hass.states.get(entity)
@@ -334,7 +396,7 @@ async def _track(hass, entry, client, store, needs_pairing):
             # If HA restarts before the counter settles, retain the known
             # delta as partial. Never resume a cable cycle across a restart.
             snapshot["active"] = {**data["active"], "partial": True}
-            observe(snapshot, "off", sample(meter), closing[0].isoformat())
+            _finalize(snapshot, closing[0].isoformat())
             snapshot.pop("ready")
         await store.async_save(snapshot)
 
@@ -357,7 +419,7 @@ async def _track(hass, entry, client, store, needs_pairing):
         if not confirmed:
             data["active"]["partial"] = True
         count = len(data["pending"])
-        observe(data, "off", sample(meter), ended.isoformat())
+        _finalize(data, ended.isoformat())
         if len(data["pending"]) > count:
             report = data["pending"][-1]
             if delivery:
@@ -372,6 +434,11 @@ async def _track(hass, entry, client, store, needs_pairing):
             if stopped or not current():
                 return
             at = event.time_fired
+            if event.data["entity_id"] == period_power:
+                if isinstance(delivery, PowerDelivery) and not closing:
+                    report = power_sample(event.data["new_state"], at)
+                    delivery.power(at, report["power_w"] if report else None)
+                return
             if event.data["entity_id"] in grid:
                 if solar and not closing:
                     estimate(at, event)
@@ -404,9 +471,13 @@ async def _track(hass, entry, client, store, needs_pairing):
                     meter = event.data["new_state"]
                     previous = data["active"].copy()
                     reading = sample(meter)
-                    if delivery:
-                        delivery.update(at, reading[0] if reading else None, ended)
-                    observe(data, "on", reading, at.isoformat())
+                    if "zero_at" in previous:
+                        # Once the charger cleared the session, a new value
+                        # cannot safely be added to this cable cycle.
+                        if reading is None or reading[0]:
+                            data["active"]["partial"] = True
+                    elif _advance(data["active"], reading, at.isoformat()) and delivery:
+                        delivery.update(at, reading[0], ended)
                     closing = (
                         ended,
                         confirmed or (reading is not None and at >= ended),
@@ -421,18 +492,23 @@ async def _track(hass, entry, client, store, needs_pairing):
             if plug and plug.state == "off" and data.get("active"):
                 # The cable and the counter can report in either order. Keep
                 # the cable timestamp even when several final samples follow.
-                closing = (at, False)
+                if isinstance(delivery, PowerDelivery):
+                    delivery.stop(at)
+                closing = (at, "zero_at" in data["active"])
             else:
                 starting = not data.get("active")
                 reading = sample(meter)
-                observe(data, plug.state if plug else None, reading, at.isoformat())
+                accepted = observe(
+                    data, plug.state if plug else None, reading, at.isoformat()
+                )
                 if not data.get("active"):
                     delivery = None
-                elif delivery and not cable:
-                    delivery.update(at, reading[0] if reading else None)
+                elif delivery and not cable and accepted:
+                    delivery.update(at, reading[0])
                 elif (
                     opts.get("share_periods")
                     and delivery is None
+                    and accepted
                     and reading
                     and not meter.attributes.get("restored")
                     and timedelta(0) <= at - meter.last_reported <= MAX_GAP
@@ -440,7 +516,8 @@ async def _track(hass, entry, client, store, needs_pairing):
                 ):
                     # A sleeping meter may first confirm its plug-in value
                     # during a scheduled pause, before any energy flowed.
-                    delivery = Delivery(at, reading[0], meter.last_reported)
+                    tracker = PowerDelivery if period_power else Delivery
+                    delivery = tracker(at, reading[0], meter.last_reported)
                 if grid and data.get("active"):
                     if starting:
                         solar = Solar()
@@ -528,12 +605,13 @@ async def _track(hass, entry, client, store, needs_pairing):
     entry.runtime_data.stop_charging = stop
     # Also stop on failed setup, when async_unload_entry is not called.
     entry.async_on_unload(stop)
+    sensors = [opts["meter"], *grid]
+    if period_power:
+        sensors.append(period_power)
     entry.async_on_unload(
-        async_track_state_change_event(
-            hass, [opts["meter"], opts["plug"], *grid], changed
-        )
+        async_track_state_change_event(hass, [*sensors, opts["plug"]], changed)
     )
-    for entity in (opts["meter"], *grid):
+    for entity in sensors:
         entry.async_on_unload(async_track_state_report_event(hass, entity, changed))
     entry.async_on_unload(async_track_time_interval(hass, send, timedelta(minutes=1)))
     async with lock:
