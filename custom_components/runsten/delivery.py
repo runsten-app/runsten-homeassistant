@@ -8,6 +8,7 @@ MAX_GAP = timedelta(seconds=90)
 MAX_PERIODS = 512
 MAX_COUNTER_LAG = timedelta(minutes=3)
 MAX_FINAL_LAG = timedelta(minutes=20)
+MAX_RAMP = timedelta(seconds=20)
 ACTIVE_WATTS = 100
 
 
@@ -76,6 +77,7 @@ class PowerDelivery(Delivery):
         self.late_step = None
         self.first_stop = None
         self.pending_start = None
+        self.ramp_at = None
         self.watts = 0
         self.since = at
         self.pending_ws = 0
@@ -92,10 +94,20 @@ class PowerDelivery(Delivery):
         # A gap can also end on the first active report after a pause.
         if gap > MAX_GAP and self.pending_ws:
             self.pending_ws = None
+        # A single low sample after zero can precede a restart. Only the
+        # next active reading can confirm it, never another low sample.
+        if self.ramp_at is not None:
+            if watts <= ACTIVE_WATTS or at - self.ramp_at > MAX_RAMP:
+                self.pending_ws = None
+            self.ramp_at = None
         if watts <= ACTIVE_WATTS:
+            was_active = self.burst_start is not None
             self.stop(at)
             if watts and self.pending_ws:
-                self.pending_ws = None
+                if was_active:
+                    self.pending_ws = None
+                else:
+                    self.ramp_at = at
             return
 
         if self.burst_start:
@@ -140,10 +152,12 @@ class PowerDelivery(Delivery):
     def _confirms_final_step(self, at, delta):
         return (
             self.pending_ws is not None
+            and self.ramp_at is None
             and self.first_stop is not None
             and at - self.first_stop <= MAX_FINAL_LAG
             and at - self.last_power <= MAX_GAP
-            and isclose(float(delta), self.pending_ws / 3_600_000, rel_tol=0.1)
+            # Compare watt-seconds to avoid rounding at the 10% boundary.
+            and isclose(float(delta * 3_600_000), self.pending_ws, rel_tol=0.1)
         )
 
     def _add(self, start, at, delta, unplugged):
@@ -169,6 +183,7 @@ class PowerDelivery(Delivery):
             self.late_step = at
         self.pending_ws = 0
         self.pending_start = None
+        self.ramp_at = None
         self.first_stop = None
         self.since = at
         # Flat reports cannot settle a prior burst. Combine only the periods
