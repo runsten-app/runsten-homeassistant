@@ -469,6 +469,11 @@ def test_delayed_step_keeps_only_aligned_solar():
         (5399, 100, False),
         (6000, 90, True),
         (6001, 90, False),
+        (1000.04, "15.00075", True),
+        (1000.05, "15.00075", True),  # Exactly 90% of 60003 watt-seconds
+        (1000.06, "15.00075", False),
+        (1000.08, "18.52", True),  # The estimate is 90% of the meter
+        (1000.08, "18.520001", False),
     ],
 )
 def test_final_step_uses_metered_energy(watts, step_wh, accepted):
@@ -478,15 +483,16 @@ def test_final_step_uses_metered_energy(watts, step_wh, accepted):
         at = START + timedelta(seconds=second)
         tracker.power(at, 0)
         tracker.update(at, 0)
-    tracker.update(START + timedelta(seconds=360), Decimal(step_wh) / 1000)
-    report = {"coverage": "complete", "kwh": step_wh / 1000}
+    step = Decimal(step_wh) / 1000
+    tracker.update(START + timedelta(seconds=360), step)
+    report = {"coverage": "complete", "kwh": float(step)}
     tracker.attach(report)
     if accepted:
         assert report["periods"] == [
             {
                 "started_at": START.isoformat(),
                 "ended_at": (START + timedelta(minutes=1)).isoformat(),
-                "kwh": step_wh / 1000,
+                "kwh": float(step),
             }
         ]
     else:

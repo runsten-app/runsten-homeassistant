@@ -925,6 +925,7 @@ async def test_live_routes(hass, aioclient_mock, hosted):
     [
         ("0", "W", 0),
         ("7.2", "kW", 7200),
+        ("1.00005", "kW", 1000.05),
         ("nan", "W", None),
         ("-10", "W", None),
         ("unavailable", "W", None),
