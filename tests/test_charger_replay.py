@@ -272,6 +272,29 @@ async def test_meter_recovery_preserves_delta_without_inventing_solar(charger):
     assert not charger.live
 
 
+@pytest.mark.parametrize(
+    "charger",
+    [dict(estimate_solar=True, grid_import="sensor.bought", grid_export="sensor.sold")],
+    indirect=True,
+)
+@pytest.mark.parametrize("duration", [2, 6])
+async def test_power_outage_preserves_counter_based_solar(charger, duration):
+    await charger.at(0, power=3600)
+    await charger.at(1, grid_import=0, grid_export=0, meter=0)
+    await charger.at(29, power="unavailable")
+    # All three energy counters report while the power sensor is still down.
+    await charger.at(30, grid_import=10, grid_export=0, meter=30)
+    await charger.at(29 + duration, power=3600)
+    report = await charger.finish(40, 30)
+    assert report["coverage"] == "complete"
+    assert report["kwh"] == 0.030
+    assert ("periods" in report) == (duration == 2)
+    (interval,) = report["supply"]["intervals"]
+    assert interval["ended_at"] == charger.timestamp(30)
+    assert interval["grid_kwh"] == 0.010
+    assert interval["solar_kwh"] == 0.020
+
+
 async def test_live_offset_with_early_and_late_polls(charger):
     # After realignment the poll cadence varies between 59 and 61 s.
     await charger.at(0, power=144)
