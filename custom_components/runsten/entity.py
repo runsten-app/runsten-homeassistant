@@ -114,6 +114,30 @@ def tells_climate(state: State) -> bool:
     return any(v is not None for v in climate.values())
 
 
+def tells_software(state: State) -> bool:
+    """Whether the vehicle tells its software's version."""
+    return state.get("software") is not None
+
+
+def tells_current(state: State) -> bool:
+    """Whether the vehicle tells what its charge draws, or the limit on it.
+
+    A Tesla tells the limit whether it charges or not, a Polestar the current only
+    while it charges, a Volvo nothing.
+    """
+    charging = state.get("charging") or {}
+    return any(
+        charging.get(k) is not None
+        for k in ("current_a", "voltage_v", "phases", "current_limit_a")
+    )
+
+
+def tyres(state: State) -> dict[str, dict[str, Any]]:
+    """Return the tyres the vehicle reports in its health, by wheel."""
+    told = (state.get("health") or {}).get("tyres") or {}
+    return {t["wheel"]: t for t in told.get("wheels") or ()}
+
+
 def part(state: State, group: str, key: str) -> Any:
     """Return a door's, a window's or the lock's value; None when not told."""
     value = reading(state, group)

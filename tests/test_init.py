@@ -13,7 +13,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
@@ -27,12 +27,15 @@ from custom_components.runsten.const import CONF_HOSTED, CONF_TRACK_LOCATION, DO
 from custom_components.runsten.coordinator import labels
 
 from .conftest import (
+    HOSTED,
     STATES,
     TESLA_ID,
     TOKEN,
     VEHICLES,
     VIN,
     VOLVO_ID,
+    _reading,
+    health,
     hosted_entry,
     mock_hosted,
     setup,
@@ -117,6 +120,106 @@ async def test_entities(
     assert tesla("binary_sensor", "door_front_right") is None
     assert tesla("binary_sensor", "sunroof") is None
     assert tesla("device_tracker", "location") == STATE_UNKNOWN
+
+
+async def test_charge_details_and_software(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """What the charge draws, the update waiting and the setpoint, where told."""
+    states = copy.deepcopy(STATES)
+    for key, value in {
+        "current_a": 16,
+        "voltage_v": 230,
+        "current_limit_a": 16,
+        "time_left": {"duration_s": 5400, "to": "target"},
+    }.items():
+        states[1]["charging"][key] = _reading(value)
+    states[1]["climate"]["setpoint_c"] = _reading(21.0)
+    mock_hosted(aioclient_mock, states=states)
+    entry = hosted_entry()
+    await setup(hass, entry)
+
+    def tesla(platform: str, key: str) -> str | None:
+        return _state(hass, platform, TESLA_ID, key)
+
+    assert tesla("sensor", "charging_current") == "16"
+    assert tesla("sensor", "charging_voltage") == "230"
+    assert float(tesla("sensor", "charge_time_left")) == 90  # minutes
+    assert tesla("sensor", "climate_setpoint") == "21.0"
+    assert tesla("sensor", "software_update") == "none"
+    assert tesla("update", "software") == STATE_OFF
+    # A Volvo tells neither; its time left is unknown, not zero.
+    assert _state(hass, "sensor", VOLVO_ID, "charge_time_left") == STATE_UNKNOWN
+    for platform, key in (
+        ("sensor", "charging_current"),
+        ("sensor", "climate_setpoint"),
+        ("sensor", "software_update"),
+        ("update", "software"),
+    ):
+        assert _state(hass, platform, VOLVO_ID, key) is None, key
+
+    async def update(**values: object) -> State:
+        """Refresh with an update waiting; return the software's state."""
+        states[1]["software_update"] = _reading(
+            {"version": "2026.44.1", "install_pct": None} | values
+        )
+        aioclient_mock.clear_requests()
+        mock_hosted(aioclient_mock, states=states)
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+        entity_id = er.async_get(hass).async_get_entity_id(
+            "update", DOMAIN, f"{TESLA_ID}_software"
+        )
+        return hass.states.get(entity_id)
+
+    software = await update(status="waiting_wifi")
+    assert software.state == STATE_ON
+    assert software.attributes["installed_version"] == "2026.38.6"
+    assert software.attributes["latest_version"] == "2026.44.1"
+    assert software.attributes["in_progress"] is False
+    assert tesla("sensor", "software_update") == "waiting_wifi"
+
+    software = await update(status="installing", install_pct=40)
+    assert software.attributes["in_progress"] is True
+    assert software.attributes["update_percentage"] == 40
+
+    # A version the vehicle does not name, a status Runsten does not know.
+    software = await update(status="unknown", version=None)
+    assert software.state == STATE_UNKNOWN
+    assert tesla("sensor", "software_update") == "other"
+
+
+async def test_tyres(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """The pressures where told, and a problem as soon as one tyre has one."""
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry()
+    await setup(hass, entry)
+    assert _state(hass, "sensor", TESLA_ID, "tyre_pressure_front_left") == "307.5"
+    assert _state(hass, "binary_sensor", TESLA_ID, "tyres") == STATE_ON
+    assert _state(hass, "sensor", VOLVO_ID, "tyre_pressure_front_left") is None
+    assert _state(hass, "binary_sensor", VOLVO_ID, "tyres") == STATE_OFF
+
+    # A health that fails keeps the last one, and the states.
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{HOSTED}vehicles/{TESLA_ID}/health", status=503)
+    mock_hosted(aioclient_mock)
+    entry.runtime_data._details_at = None
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert _state(hass, "sensor", TESLA_ID, "tyre_pressure_front_left") == "307.5"
+    assert _state(hass, "sensor", VOLVO_ID, "battery_level") == "72.5"
+
+
+async def test_no_health_route(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """An instance older than the route has every other entity."""
+    for vehicle_id in (VOLVO_ID, TESLA_ID):
+        aioclient_mock.get(f"{HOSTED}vehicles/{vehicle_id}/health", status=404)
+    mock_hosted(aioclient_mock)
+    await setup(hass, hosted_entry())
+    assert _state(hass, "sensor", VOLVO_ID, "battery_level") == "72.5"
+    assert _state(hass, "binary_sensor", TESLA_ID, "tyres") is None
 
 
 async def test_devices(
@@ -360,6 +463,10 @@ async def test_custom_instance(
         aioclient_mock.get(
             f"{base}vehicles/{state['vehicle_id']}/state", json=copy.deepcopy(state)
         )
+        aioclient_mock.get(
+            f"{base}vehicles/{state['vehicle_id']}/health",
+            json=health(state["vehicle_id"]),
+        )
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="runsten.example.org",
@@ -372,5 +479,6 @@ async def test_custom_instance(
     await setup(hass, entry)
     assert _state(hass, "sensor", VOLVO_ID, "battery_level") == "72.5"
     assert _state(hass, "binary_sensor", TESLA_ID, "tailgate") == STATE_ON
+    assert _state(hass, "binary_sensor", TESLA_ID, "tyres") == STATE_ON
     assert not ir.async_get(hass).issues
     assert not any("/api/cloud/" in str(c[1]) for c in aioclient_mock.mock_calls)

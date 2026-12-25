@@ -180,6 +180,42 @@
       },
       "openings_read_at": {
         "name": "Türen zuletzt gelesen"
+      },
+      "charging_current": {
+        "name": "Ladestrom"
+      },
+      "charging_voltage": {
+        "name": "Ladespannung"
+      },
+      "charge_time_left": {
+        "name": "Verbleibende Ladezeit"
+      },
+      "climate_setpoint": {
+        "name": "Eingestellte Innenraumtemperatur"
+      },
+      "software_update": {
+        "name": "Softwareupdate",
+        "state": {
+          "none": "Keins",
+          "available": "Verfügbar",
+          "scheduled": "Geplant",
+          "downloading": "Wird heruntergeladen",
+          "waiting_wifi": "Wartet auf WLAN",
+          "installing": "Wird installiert",
+          "other": "Sonstiges"
+        }
+      },
+      "tyre_pressure_front_left": {
+        "name": "Reifendruck vorne links"
+      },
+      "tyre_pressure_front_right": {
+        "name": "Reifendruck vorne rechts"
+      },
+      "tyre_pressure_rear_left": {
+        "name": "Reifendruck hinten links"
+      },
+      "tyre_pressure_rear_right": {
+        "name": "Reifendruck hinten rechts"
       }
     },
     "binary_sensor": {
@@ -245,11 +281,19 @@
       },
       "sentry": {
         "name": "Wächter-Modus"
+      },
+      "tyres": {
+        "name": "Reifen"
       }
     },
     "device_tracker": {
       "location": {
         "name": "Standort"
+      }
+    },
+    "update": {
+      "software": {
+        "name": "Software"
       }
     }
   },

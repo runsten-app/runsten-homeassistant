@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 import logging
@@ -50,6 +51,9 @@ class RunstenData:
     # The vehicles (the core's Vehicle) and their states (State), by vehicle ID.
     vehicles: dict[str, dict[str, Any]] = field(default_factory=dict)
     states: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Each vehicle's health (the core's Health), None where Runsten serves none. Also
+    # under "health" in its state, for the entities.
+    health: dict[str, dict[str, Any] | None] = field(default_factory=dict)
     # Each vehicle's name, as the web interface gives it (labels).
     labels: dict[str, str] = field(default_factory=dict)
 
@@ -92,8 +96,15 @@ class RunstenCoordinator(DataUpdateCoordinator[RunstenData]):
             ):
                 account = await self.client.account()
                 vehicles = {v["id"]: v for v in await self.client.vehicles()}
+                health = await self._health(vehicles, previous.health)
                 self._details_at = now
-                data = RunstenData(account, vehicles, states, labels(vehicles))
+                data = RunstenData(
+                    account,
+                    vehicles,
+                    with_health(states, health),
+                    health,
+                    labels(vehicles),
+                )
                 self._details_changed(data)
                 self._software_changed(data)
                 return data
@@ -111,9 +122,40 @@ class RunstenCoordinator(DataUpdateCoordinator[RunstenData]):
                 translation_key="cannot_connect",
                 translation_placeholders={"error": str(err)},
             ) from err
-        data = RunstenData(previous.account, previous.vehicles, states, previous.labels)
+        data = RunstenData(
+            previous.account,
+            previous.vehicles,
+            with_health(states, previous.health),
+            previous.health,
+            previous.labels,
+        )
         self._software_changed(data)
         return data
+
+    async def _health(
+        self,
+        vehicles: Iterable[str],
+        previous: dict[str, dict[str, Any] | None],
+    ) -> dict[str, dict[str, Any] | None]:
+        """Read each vehicle's health; a failure keeps the previous one.
+
+        The states are read already: the health never makes them unavailable. A refused
+        token does, as on any other route.
+        """
+
+        async def read(vehicle_id: str) -> dict[str, Any] | None:
+            try:
+                return await self.client.health(vehicle_id)
+            except RunstenAuthError:
+                raise
+            except RunstenError as err:
+                _LOGGER.debug("Vehicle health not read: %s", err)
+                return previous.get(vehicle_id)
+
+        ids = list(vehicles)
+        return dict(
+            zip(ids, await asyncio.gather(*(read(i) for i in ids)), strict=True)
+        )
 
     def _software_changed(self, data: RunstenData) -> None:
         """Give each device the version of its vehicle's software, where told."""
@@ -169,6 +211,13 @@ class RunstenCoordinator(DataUpdateCoordinator[RunstenData]):
             )
         else:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+
+def with_health(
+    states: dict[str, dict[str, Any]], health: dict[str, dict[str, Any] | None]
+) -> dict[str, dict[str, Any]]:
+    """Return the states, each with its vehicle's health."""
+    return {i: {**state, "health": health.get(i)} for i, state in states.items()}
 
 
 def brand(vehicle: dict[str, Any]) -> str | None:

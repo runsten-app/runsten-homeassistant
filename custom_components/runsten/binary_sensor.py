@@ -22,6 +22,7 @@ from .entity import (
     part,
     reading,
     tells_climate,
+    tyres,
 )
 
 PARALLEL_UPDATES = 0
@@ -53,6 +54,14 @@ def _credential_problem(state: State) -> bool | None:
     """Return a problem while the credential is not valid (refused, or removed)."""
     credential = (state.get("connection") or {}).get("credential")
     return None if credential is None else credential != "set"
+
+
+def _tyres_problem(state: State) -> bool | None:
+    """Return a problem as soon as one tyre has one; fine only with the four known."""
+    warnings = [t.get("warning") for t in tyres(state).values()]
+    if any(w not in (None, "ok") for w in warnings):
+        return True
+    return False if warnings.count("ok") == len(DOORS) else None
 
 
 # The four doors' keys, and the four windows'.
@@ -129,6 +138,13 @@ BINARY_SENSORS: tuple[RunstenBinarySensorDescription, ...] = (
         device_class=BinarySensorDeviceClass.RUNNING,
         value_fn=lambda s: reading(s, "climate", "battery_heater"),
         exists_fn=tells_climate,
+    ),
+    RunstenBinarySensorDescription(
+        key="tyres",
+        translation_key="tyres",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=_tyres_problem,
+        exists_fn=lambda s: bool(tyres(s)),
     ),
     # The lock: on (unsafe) when unlocked, as Home Assistant's lock device class.
     _part(

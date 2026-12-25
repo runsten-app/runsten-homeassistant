@@ -27,7 +27,12 @@ from .const import CONF_CA_CERT, CONF_HOSTED, DOMAIN, ISSUE_FREE
 from .coordinator import RunstenConfigEntry, RunstenCoordinator, RunstenData
 from .oauth import RunstenImplementation
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.DEVICE_TRACKER, Platform.SENSOR]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.DEVICE_TRACKER,
+    Platform.SENSOR,
+    Platform.UPDATE,
+]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 

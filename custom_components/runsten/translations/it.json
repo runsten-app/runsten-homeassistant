@@ -180,6 +180,42 @@
       },
       "openings_read_at": {
         "name": "Ultima lettura delle portiere"
+      },
+      "charging_current": {
+        "name": "Corrente di ricarica"
+      },
+      "charging_voltage": {
+        "name": "Tensione di ricarica"
+      },
+      "charge_time_left": {
+        "name": "Tempo di ricarica rimanente"
+      },
+      "climate_setpoint": {
+        "name": "Temperatura impostata"
+      },
+      "software_update": {
+        "name": "Aggiornamento software",
+        "state": {
+          "none": "Nessuno",
+          "available": "Disponibile",
+          "scheduled": "Programmato",
+          "downloading": "Download in corso",
+          "waiting_wifi": "In attesa del Wi-Fi",
+          "installing": "Installazione in corso",
+          "other": "Altro"
+        }
+      },
+      "tyre_pressure_front_left": {
+        "name": "Pressione pneumatico anteriore sinistro"
+      },
+      "tyre_pressure_front_right": {
+        "name": "Pressione pneumatico anteriore destro"
+      },
+      "tyre_pressure_rear_left": {
+        "name": "Pressione pneumatico posteriore sinistro"
+      },
+      "tyre_pressure_rear_right": {
+        "name": "Pressione pneumatico posteriore destro"
       }
     },
     "binary_sensor": {
@@ -245,11 +281,19 @@
       },
       "sentry": {
         "name": "Modalità Sentinella"
+      },
+      "tyres": {
+        "name": "Pneumatici"
       }
     },
     "device_tracker": {
       "location": {
         "name": "Posizione"
+      }
+    },
+    "update": {
+      "software": {
+        "name": "Software"
       }
     }
   },

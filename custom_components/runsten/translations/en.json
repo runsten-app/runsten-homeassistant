@@ -180,6 +180,42 @@
       },
       "openings_read_at": {
         "name": "Doors last read"
+      },
+      "charging_current": {
+        "name": "Charging current"
+      },
+      "charging_voltage": {
+        "name": "Charging voltage"
+      },
+      "charge_time_left": {
+        "name": "Charge time left"
+      },
+      "climate_setpoint": {
+        "name": "Climate setpoint"
+      },
+      "software_update": {
+        "name": "Software update",
+        "state": {
+          "none": "None",
+          "available": "Available",
+          "scheduled": "Scheduled",
+          "downloading": "Downloading",
+          "waiting_wifi": "Waiting for Wi-Fi",
+          "installing": "Installing",
+          "other": "Other"
+        }
+      },
+      "tyre_pressure_front_left": {
+        "name": "Tyre pressure front left"
+      },
+      "tyre_pressure_front_right": {
+        "name": "Tyre pressure front right"
+      },
+      "tyre_pressure_rear_left": {
+        "name": "Tyre pressure rear left"
+      },
+      "tyre_pressure_rear_right": {
+        "name": "Tyre pressure rear right"
       }
     },
     "binary_sensor": {
@@ -245,11 +281,19 @@
       },
       "sentry": {
         "name": "Sentry Mode"
+      },
+      "tyres": {
+        "name": "Tyres"
       }
     },
     "device_tracker": {
       "location": {
         "name": "Location"
+      }
+    },
+    "update": {
+      "software": {
+        "name": "Software"
       }
     }
   },

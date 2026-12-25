@@ -180,6 +180,42 @@
       },
       "openings_read_at": {
         "name": "Deuren laatst uitgelezen"
+      },
+      "charging_current": {
+        "name": "Laadstroom"
+      },
+      "charging_voltage": {
+        "name": "Laadspanning"
+      },
+      "charge_time_left": {
+        "name": "Resterende laadtijd"
+      },
+      "climate_setpoint": {
+        "name": "Ingestelde binnentemperatuur"
+      },
+      "software_update": {
+        "name": "Software-update",
+        "state": {
+          "none": "Geen",
+          "available": "Beschikbaar",
+          "scheduled": "Gepland",
+          "downloading": "Wordt gedownload",
+          "waiting_wifi": "Wacht op wifi",
+          "installing": "Wordt geïnstalleerd",
+          "other": "Anders"
+        }
+      },
+      "tyre_pressure_front_left": {
+        "name": "Bandenspanning linksvoor"
+      },
+      "tyre_pressure_front_right": {
+        "name": "Bandenspanning rechtsvoor"
+      },
+      "tyre_pressure_rear_left": {
+        "name": "Bandenspanning linksachter"
+      },
+      "tyre_pressure_rear_right": {
+        "name": "Bandenspanning rechtsachter"
       }
     },
     "binary_sensor": {
@@ -245,11 +281,19 @@
       },
       "sentry": {
         "name": "Schildwachtmodus"
+      },
+      "tyres": {
+        "name": "Banden"
       }
     },
     "device_tracker": {
       "location": {
         "name": "Locatie"
+      }
+    },
+    "update": {
+      "software": {
+        "name": "Software"
       }
     }
   },

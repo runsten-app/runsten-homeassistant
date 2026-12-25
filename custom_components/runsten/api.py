@@ -157,6 +157,17 @@ class RunstenClient:
         states = await asyncio.gather(*(state(v["id"]) for v in vehicles))
         return [s for s in states if s is not None]
 
+    async def health(self, vehicle_id: str) -> dict[str, Any] | None:
+        """Return the vehicle's health (the core's Health).
+
+        None when Runsten does not serve it: a vehicle deleted meanwhile, or an
+        instance older than the route.
+        """
+        try:
+            return await self._get(f"{self._prefix}vehicles/{vehicle_id}/health")
+        except RunstenNotFoundError:
+            return None
+
     @property
     def _prefix(self) -> str:
         return HOSTED_PREFIX if self.hosted else CORE_PREFIX

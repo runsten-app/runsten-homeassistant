@@ -273,10 +273,17 @@ report with the total alone and removes the earlier estimate.
 | Charging status | sensor | idle, charging, done, scheduled, discharging, error |
 | Charge type | sensor | AC, DC, none |
 | Charging power | sensor | kW |
+| Charging current, Charging voltage | sensor | A, V; for a vehicle that tells them (Tesla, Polestar) |
+| Charge time left | sensor | as the vehicle estimates it |
 | Last read | sensor | diagnostic: Runsten's latest reading of the vehicle |
 | Plug, Charging, Engine | binary sensor | |
 | Credential | binary sensor | a problem when the vehicle's credential (Polestar, Tesla) is refused or removed |
 | Outside temperature, Cabin temperature | sensor | for a vehicle that tells them (Tesla) |
+| Climate setpoint | sensor | for a vehicle that tells it (Tesla) |
+| Software | update | the version installed and the one waiting (Tesla, Polestar ID); Runsten installs nothing |
+| Software update | sensor | none, available, scheduled, downloading, waiting for Wi-Fi, installing, other |
+| Tyre pressures | sensor | kPa, read once an hour; for a vehicle that tells them |
+| Tyres | binary sensor | a problem when a tyre has a warning |
 | Climate, Preconditioning, Battery heater | binary sensor | for a vehicle that tells them (Tesla) |
 | Lock, doors, hood, tailgate, tank lid, windows, sunroof, Sentry Mode | binary sensor | each one the vehicle tells |
 | Doors last read | sensor | diagnostic |
