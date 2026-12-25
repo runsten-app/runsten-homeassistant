@@ -145,10 +145,21 @@ Power above 100 W starts a period. A reading at or below 100 W or unplugging
 ends it at the last active reading (at the stop time for a single reading).
 A continuous 200 W tail therefore stays in the same period. A meter increase
 can arrive up to three minutes after the period ends without extending it.
-Home Assistant sends only the total if a new period starts within 90 seconds
-of a delayed increase, or if the meter advances after a restart within three
-minutes of the previous period ending. An unchanged reading does not resolve
-that uncertainty. Active power reports must also be at most 90 seconds apart.
+Active power reports must be at most 90 seconds apart.
+
+If a meter increase could belong to either side of a pause, Home Assistant
+groups the two periods and keeps their combined metered energy. This can happen
+when the meter advances within three minutes of the previous period ending
+or up to 90 seconds before power resumes. Runsten leaves a grouped period
+unassigned if it overlaps more than one possible charge.
+
+Some chargers confirm the final meter increase much later. After the usual
+three minutes, Home Assistant checks the increase against all active power
+since the last meter increase. If charging restarted while the meter stayed
+flat, the check covers both bursts and groups them together. The increase must
+arrive within 20 minutes of the first unresolved stop and agree with the
+estimate within 10%. Power must read zero throughout each pause, with reports
+at most 90 seconds apart. Otherwise Home Assistant sends only the plug-in total.
 
 If an increase spans more than 90 seconds between reports, the baseline is stale,
 or the session would exceed 512 periods, Home Assistant sends the plug-in total
@@ -208,6 +219,9 @@ All three counters must report within 10 seconds of one another, at most
 90 seconds between matched sets. Missing readings, counter resets and intervals
 with both import and export leave energy unattributed. Late charger updates
 after unplugging only affect the total. A partial charger session has no split.
+When sharing periods, a late meter increase can confirm delivered energy
+without confirming its solar share. Grid readings taken after the period ended
+cannot establish how much solar power was available during charging.
 Runsten receives only estimated grid and solar kWh for the charger, grouped
 into up to 288 intervals per session, along with the ordinary completed report.
 The household counters stay in Home Assistant. Runsten applies tariffs and
