@@ -196,7 +196,19 @@ including overnight and paused sessions.
 
 Enable **Share live charger power** separately from completed sessions. Select the cable sensor, a dedicated power sensor in W or kW and the vehicle that uses this charger. Pair as above. Live-only sharing needs no energy meter. Use this only when the vehicle assignment is reliable. If several cars share the charger, turn live sharing off before changing cars and select the correct vehicle.
 
-While plugged in, a fresh power report triggers an upload. If reports arrive more than once a minute, Home Assistant sends the latest reading when the minute is up. With live solar enabled, it can wait up to ten seconds for the grid sensors. A steady 7.2 kW counts when Home Assistant receives another report of the same value. A cached value with no report for 90 seconds expires. Unavailable readings and failed uploads are skipped. The sensor timestamp, watts and selected vehicle ID travel to Runsten. No power history is queued. Runsten needs an open charge at the paired place. Vehicle polling keeps its existing schedule.
+While plugged in, Home Assistant uploads power at most once a minute. If the
+latest positive reading is already 30 seconds old when an upload is due,
+Home Assistant waits for the next report. This keeps a charger reporting
+once a minute in sync with uploads. A zero reading goes out at the first
+opportunity. With live solar enabled, Home Assistant can wait up to ten
+seconds for the grid sensors without delaying an upload past the previous
+reading’s expiry.
+
+A steady 7.2 kW counts when Home Assistant receives another report of the same
+value. A cached value with no report for 90 seconds expires. Unavailable
+readings and failed uploads are skipped. The sensor timestamp, watts and selected
+vehicle ID travel to Runsten. No power history is queued. Runsten needs an open
+charge at the paired place. Vehicle polling keeps its existing schedule.
 
 For one dedicated charger with solar panels, no battery storage and no other generation, enable **Estimate live solar power**. Select separate non-negative import and export power sensors for the whole property, including the charger, in W or kW. Each sensor must confirm even an unchanged value. A single signed power sensor is insufficient.
 

@@ -32,6 +32,7 @@ from .delivery import MAX_GAP, Delivery, PowerDelivery
 from .solar import MAX_SKEW, Solar
 
 _LOGGER = logging.getLogger(__name__)
+POWER_INTERVAL = timedelta(minutes=1)
 RESET_SKEW = timedelta(seconds=5)
 CLOSING_WINDOW = timedelta(minutes=1)
 FINALIZE_AFTER = CLOSING_WINDOW + timedelta(minutes=1)
@@ -627,9 +628,7 @@ def _power_watts(state, now):
     ):
         return None
     scale = {"W": 1, "kW": 1000}.get(state.attributes.get("unit_of_measurement"))
-    if not scale or not timedelta(0) <= now - state.last_reported < timedelta(
-        seconds=90
-    ):
+    if not scale or not timedelta(0) <= now - state.last_reported < MAX_GAP:
         return None
     try:
         value = Decimal(state.state)
@@ -659,6 +658,11 @@ def live_sample(hass, opts, now):
         or plug.state != "on"
         or charger.last_reported < plug.last_changed
     ):
+        return None
+    # A minute poll out of phase with uploads can expire before every
+    # next send. Leave the slot open for the next report, including after
+    # token renewal. A fresh zero should still clear the display promptly.
+    if reading["power_w"] and now - charger.last_reported >= MAX_GAP - POWER_INTERVAL:
         return None
     if not opts.get("live_solar") or not reading["power_w"]:
         return reading
@@ -738,7 +742,15 @@ def track_power(hass, entry, client, current, needs_pairing):
             and reading["power_w"]
             and "supply" not in reading
         ):
-            due = max(due, now + MAX_SKEW)
+            # Re-aligning to the charger can leave less than ten seconds
+            # before the previous reading expires. Never extend that gap
+            # just to wait for the optional grid split.
+            grid_due = now + MAX_SKEW
+            if last_sample:
+                expires = dt_util.parse_datetime(last_sample) + MAX_GAP
+                if now <= expires:
+                    grid_due = min(grid_due, expires)
+            due = max(due, grid_due)
         if due > now:
             cancel = async_track_point_in_utc_time(hass, wake, due)
             return
@@ -783,7 +795,7 @@ def track_power(hass, entry, client, current, needs_pairing):
         finally:
             if attempted_at is not None:
                 last_sample = reading["sampled_at"]
-                next_send = max(next_send or now, attempted_at + timedelta(minutes=1))
+                next_send = max(next_send or now, attempted_at + POWER_INTERVAL)
             sending = False
             if pending:
                 pending = False

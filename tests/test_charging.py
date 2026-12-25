@@ -1527,3 +1527,26 @@ async def test_zaptec_late_step(hass, aioclient_mock, freezer, scenario):
             assert period["kwh"] == 3.428
         else:
             assert "periods" not in report
+
+
+async def test_token_delay_leaves_room_for_the_next_live_report(
+    hass, aioclient_mock, freezer
+):
+    mock_hosted(aioclient_mock)
+    entry = live_entry()
+    await setup(hass, entry)
+    hass.states.async_set(OPTS["plug"], "on")
+    sent = []
+
+    async def upload(instance, reading, *, can_send):
+        if reading["power_w"] == 7200:
+            freezer.tick(timedelta(seconds=35))
+        if can_send():
+            sent.append(reading)
+
+    with patch.object(RunstenClient, "put_power", side_effect=upload):
+        await report_power(hass, 7200)
+        assert not sent
+        await advance_live(hass, freezer, 25)
+        await report_power(hass, 7300)
+        assert [reading["power_w"] for reading in sent] == [7300]
