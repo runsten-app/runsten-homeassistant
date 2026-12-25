@@ -306,6 +306,19 @@ An empty tick such as `await charger.at(90)` advances the clock without a new
 reading. The simulated client records upload times and payloads in
 `charger.live` and `charger.sessions`.
 
+### Visual charger replay
+
+Run `.venv/bin/pytest -q tests/test_charger_replay.py --charger-replay` and open
+`charger-replay.html` at the repository root in a browser. This local file is
+generated from the test run and works offline. It needs no server or extra
+Home Assistant installation. Run the command again after changing the integration.
+
+Choose a sensor interruption, a polling offset or a repeated low reading.
+Click the chart or step between events to compare charger power with the
+last live upload and its age. The dots mark uploads to the mock client.
+The final periods come from the completed session payload. The Zaptec replay
+reconstructs the published windows with simulated intermediate readings.
+
 ## Licence
 
 Apache-2.0, see [LICENSE](LICENSE).

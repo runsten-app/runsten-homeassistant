@@ -2,10 +2,27 @@
 
 from datetime import datetime
 from itertools import pairwise
+import json
+from pathlib import Path
 
 import pytest
 
 from .charger import simulate
+
+
+@pytest.fixture(scope="module")
+def replays(pytestconfig):
+    traces = []
+    yield traces
+    if pytestconfig.getoption("--charger-replay") and traces:
+        template = (
+            Path(__file__).with_name("charger-replay.html").read_text(encoding="utf-8")
+        )
+        payload = json.dumps(traces, allow_nan=False, separators=(",", ":")).replace(
+            "<", r"\u003c"
+        )
+        path = pytestconfig.rootpath / "charger-replay.html"
+        path.write_text(template.replace("__TRACES__", payload), encoding="utf-8")
 
 
 @pytest.fixture
@@ -17,13 +34,14 @@ async def charger(hass, aioclient_mock, freezer, request):
 
 
 @pytest.mark.parametrize("offset", [7, 12, 17, 29, 30, 31, 53])
-async def test_offset_minute_reports(charger, offset):
+async def test_offset_minute_reports(charger, offset, replays):
     # A startup reading and a separately scheduled poll can stay out of phase
     # for the entire charge. Check every interval, including steady reports.
     await charger.at(0, power=144)
     for minute in range(18):
         await charger.at(minute * 60 + offset, power=10094)
         await charger.at((minute + 1) * 60)
+    replays.append(charger.trace("offset", f"{offset} s", 60))
     assert len(charger.live) == (18 if offset <= 30 else 19)
     for (sent, reading), (following, _) in pairwise(charger.live):
         sampled = (
@@ -37,7 +55,7 @@ async def test_offset_minute_reports(charger, offset):
 
 
 @pytest.mark.parametrize("watts", [23, 77, 100])
-async def test_repeated_ramp_with_pending_energy(charger, watts):
+async def test_repeated_ramp_with_pending_energy(charger, watts, replays):
     await charger.at(0, power=4080)
     await charger.at(60, power=0, meter=0)
     for second in (115, 115.4, 116, 117.3):
@@ -47,6 +65,7 @@ async def test_repeated_ramp_with_pending_energy(charger, watts):
         await charger.at(second, power=0, meter=0)
     await charger.at(420, meter=128)
     report = await charger.finish(430, 128)
+    replays.append(charger.trace("ramp", f"{watts} W", 115))
     assert report["kwh"] == 0.128
     assert report["periods"] == [
         {
@@ -79,7 +98,7 @@ WINDOWS = [
         (("power", "meter"), 6),
     ],
 )
-async def test_four_pauses(charger, outage, duration):
+async def test_four_pauses(charger, outage, duration, replays):
     total = 0
     last = 0
     for start, end, wh in WINDOWS:
@@ -111,6 +130,7 @@ async def test_four_pauses(charger, outage, duration):
         await charger.at(last + second, power=0, meter=total - 74)
     await charger.at(last + 163, meter=total)
     report = await charger.finish(last + 170, total)
+    replays.append(charger.trace("pauses", [duration, *outage], 1036))
     assert report["kwh"] == 3.100
     if duration > 5:
         assert report["coverage"] == "partial"
