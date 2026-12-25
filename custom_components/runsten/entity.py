@@ -123,7 +123,8 @@ def tells_current(state: State) -> bool:
     """Whether the vehicle tells what its charge draws, or the limit on it.
 
     A Tesla tells the limit whether it charges or not, a Polestar the current only
-    while it charges, a Volvo nothing.
+    while it charges, a Volvo nothing. Any of them adds the entities: on the current alone,
+    a Tesla's would be unavailable from a restart of Home Assistant to its next charge.
     """
     charging = state.get("charging") or {}
     return any(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 
 from homeassistant.config_entries import ConfigEntryState
@@ -21,7 +22,11 @@ from homeassistant.helpers import (
 )
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMocker,
+    AiohttpClientMockResponse,
+)
+from yarl import URL
 
 from custom_components.runsten.const import CONF_HOSTED, CONF_TRACK_LOCATION, DOMAIN
 from custom_components.runsten.coordinator import labels
@@ -205,9 +210,48 @@ async def test_tyres(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -
     mock_hosted(aioclient_mock)
     entry.runtime_data._details_at = None
     await entry.runtime_data.async_refresh()
+    await entry.runtime_data._health_task
     await hass.async_block_till_done()
     assert _state(hass, "sensor", TESLA_ID, "tyre_pressure_front_left") == "307.5"
     assert _state(hass, "sensor", VOLVO_ID, "battery_level") == "72.5"
+
+
+async def test_slow_health(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """The states do not wait for the health, which adds its entities once read."""
+    answered = asyncio.Event()
+
+    async def slow(method: str, url: URL, data: object) -> AiohttpClientMockResponse:
+        await answered.wait()
+        return AiohttpClientMockResponse(method, url, json=health(TESLA_ID))
+
+    aioclient_mock.get(f"{HOSTED}vehicles/{TESLA_ID}/health", side_effect=slow)
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _state(hass, "sensor", VOLVO_ID, "battery_level") == "72.5"
+    assert _state(hass, "binary_sensor", TESLA_ID, "tyres") is None
+
+    answered.set()
+    await entry.runtime_data._health_task
+    await hass.async_block_till_done()
+    assert _state(hass, "binary_sensor", TESLA_ID, "tyres") == STATE_ON
+
+
+async def test_current_between_charges(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A Tesla that does not charge has its current and voltage, unknown."""
+    states = copy.deepcopy(STATES)
+    states[1]["charging"]["current_limit_a"] = _reading(16)
+    mock_hosted(aioclient_mock, states=states)
+    await setup(hass, hosted_entry())
+    for key in ("charging_current", "charging_voltage"):
+        assert _state(hass, "sensor", TESLA_ID, key) == STATE_UNKNOWN
+        assert _state(hass, "sensor", VOLVO_ID, key) is None
 
 
 async def test_no_health_route(
