@@ -145,10 +145,19 @@ Power above 100 W starts a period. A reading at or below 100 W or unplugging
 ends it at the last active reading (at the stop time for a single reading).
 A continuous 200 W tail therefore stays in the same period. A meter increase
 can arrive up to three minutes after the period ends without extending it.
-Home Assistant sends only the total if a new period starts within 90 seconds
-of a delayed increase, or if the meter advances after a restart within three
-minutes of the previous period ending. An unchanged reading does not resolve
-that uncertainty. Active power reports must also be at most 90 seconds apart.
+Active power reports must be at most 90 seconds apart.
+
+If a meter increase could belong to either side of a pause, Home Assistant
+groups the two periods and keeps their combined metered energy. This can happen
+when the meter advances within three minutes of the previous period ending
+or up to 90 seconds before power resumes. Runsten leaves a grouped period
+unassigned if it overlaps more than one possible charge.
+
+Some chargers confirm the final meter increase much later. After the usual
+three minutes, Home Assistant accepts it up to 20 minutes after power stops
+only if power has stayed at zero, with reports at most 90 seconds apart,
+and the increase agrees within 10% with the energy indicated by active power
+since the last meter increase. Otherwise it sends only the plug-in total.
 
 If an increase spans more than 90 seconds between reports, the baseline is stale,
 or the session would exceed 512 periods, Home Assistant sends the plug-in total

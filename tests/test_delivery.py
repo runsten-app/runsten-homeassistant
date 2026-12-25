@@ -18,7 +18,7 @@ START = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
-    ("spans", "total"),
+    ("spans", "grouped", "total"),
     [
         (
             [
@@ -27,21 +27,31 @@ START = datetime(2026, 1, 1, tzinfo=UTC)
                 ("02:57:21", "04:17:18", 7047),
                 ("04:18:47", "05:19:39", 3961),
             ],
+            [
+                ("01:13:24", "01:39:42", 1618),
+                ("02:11:07", "05:19:39", 14710),
+            ],
             16.328,
         ),
         (
             [
                 ("00:00:12", "00:02:16", 214),
                 ("01:20:46", "01:34:23", 1353),
-                ("01:46:12", "02:49:40", 3368),
+                ("01:46:12", "02:49:40", 3428),
                 ("04:17:22", "04:25:37", 441),
             ],
-            5.376,
+            [
+                ("00:00:12", "00:02:16", 214),
+                ("01:20:46", "01:34:23", 1353),
+                ("01:44:44", "02:49:40", 3428),
+                ("04:17:22", "04:25:37", 441),
+            ],
+            5.436,
         ),
     ],
 )
 @pytest.mark.parametrize("use_power", [False, True])
-def test_paused_delivery(spans, total, use_power):
+def test_paused_delivery(spans, grouped, total, use_power):
     def timestamp(clock):
         h, m, s = map(int, clock.split(":"))
         return START + timedelta(hours=h, minutes=m, seconds=s)
@@ -50,8 +60,11 @@ def test_paused_delivery(spans, total, use_power):
     # burst even when no car recorded a charge for it.
     counter = Decimal("10.000")
     tracker = (PowerDelivery if use_power else Delivery)(START, counter)
-    expected = []
     for a, b, wh in spans:
+        if use_power and a == "01:46:12":
+            # A brief restart drew power without advancing the meter.
+            tracker.power(timestamp("01:44:44"), 7000)
+            tracker.power(timestamp("01:45:10"), 0)
         start, end = timestamp(a), timestamp(b)
         tracker.update(start, counter)
         steps = int((end - start).total_seconds() // 60) + 1
@@ -64,7 +77,7 @@ def test_paused_delivery(spans, total, use_power):
             at = start + (end - start) * i / steps
             if use_power:
                 tracker.power(at, 7000)
-                tick = i if i == steps else i // 5 * 5
+                tick = i if i == steps else max(1, i // 5 * 5)
                 increment = (wh - late) * tick // steps
             else:
                 increment = wh * i // steps
@@ -74,16 +87,16 @@ def test_paused_delivery(spans, total, use_power):
             tracker.power(end + timedelta(seconds=1), 0)
             if late:
                 tracker.update(end + timedelta(seconds=60), counter)
-        expected.append(
-            {
-                "started_at": start.isoformat(),
-                "ended_at": end.isoformat(),
-                "kwh": wh / 1000,
-            }
-        )
     report = {"coverage": "complete", "kwh": total}
     tracker.attach(report)
-    assert report["periods"] == expected
+    assert report["periods"] == [
+        {
+            "started_at": timestamp(a).isoformat(),
+            "ended_at": timestamp(b).isoformat(),
+            "kwh": wh / 1000,
+        }
+        for a, b, wh in (grouped if use_power else spans)
+    ]
 
 
 @pytest.mark.parametrize(
@@ -273,9 +286,7 @@ def test_continuous_tail_and_unmetered_burst():
     ]
 
 
-@pytest.mark.parametrize(
-    "problem", ["missing", "gap", "ambiguous", "restart", "late", "partial", "no power"]
-)
+@pytest.mark.parametrize("problem", ["missing", "gap", "late", "partial", "no power"])
 def test_uncertain_power(problem):
     tracker = PowerDelivery(START, 0)
 
@@ -287,13 +298,6 @@ def test_uncertain_power(problem):
         tracker.power(at(30), None if problem == "missing" else 7000)
     if problem == "gap":
         tracker.power(at(121), 7000)
-    elif problem in ("ambiguous", "restart"):
-        tracker.power(at(40), 0)
-        if problem == "restart":
-            tracker.update(at(45), 0)
-        tracker.power(at(50), 2000)
-        if problem == "restart":
-            tracker.update(at(55), 0)
     elif problem == "late":
         tracker.power(at(40), 0)
         for t in (60, 120, 180):
@@ -306,13 +310,73 @@ def test_uncertain_power(problem):
     assert "periods" not in report
 
 
-def test_meter_step_just_before_power_restart():
+@pytest.mark.parametrize("step", ["before", "after", "after_flat"])
+def test_meter_step_around_restart(step):
     tracker = PowerDelivery(START, 0)
+
+    def at(seconds):
+        return START + timedelta(seconds=seconds)
+
     tracker.power(START, 7000)
-    tracker.power(START + timedelta(seconds=40), 0)
-    tracker.update(START + timedelta(seconds=60), 1)
-    tracker.power(START + timedelta(seconds=61), 7000)
-    tracker.stop(START + timedelta(seconds=80))
-    report = {"coverage": "complete", "kwh": 1}
+    tracker.power(at(30), 7000)
+    tracker.update(at(30), Decimal("0.05"))
+    tracker.power(at(40), 0)
+    if step == "before":
+        tracker.update(at(60), Decimal("0.08"))
+    tracker.power(at(61), 7000)
+    if step == "after_flat":
+        tracker.update(at(65), Decimal("0.05"))
+    tracker.update(at(70), Decimal("0.08"))
+    tracker.stop(at(80))
+    report = {"coverage": "complete", "kwh": 0.08}
+    tracker.attach(report)
+    assert report["periods"] == [
+        {"started_at": START.isoformat(), "ended_at": at(80).isoformat(), "kwh": 0.08}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("delay", "idle_watts", "step_wh", "accepted"),
+    [
+        (1132, 0, 60, True),
+        (1201, 0, 60, False),
+        (1132, 50, 60, False),
+        (1132, None, 60, False),
+        (1132, 0, 10, False),
+        (1132, 0, 100, False),
+    ],
+)
+def test_delayed_meter_step(delay, idle_watts, step_wh, accepted):
+    tracker = PowerDelivery(START, 0)
+    stopped = START + timedelta(hours=2, minutes=49, seconds=39)
+    last = stopped - timedelta(minutes=1)
+    tracker.power(last - timedelta(minutes=1), 3700)
+    tracker.update(last - timedelta(minutes=1), 0)
+    tracker.power(last, 3720)
+    tracker.update(last, Decimal("3.368"))
+    # The last minute at 3720 W accounts for 62 Wh. The meter confirms
+    # 60 Wh at 3:08:31, after reporting the same value throughout the pause.
+    for second in range(0, delay, 60):
+        at = stopped + timedelta(seconds=second)
+        if second == 0 or idle_watts is not None:
+            tracker.power(at, idle_watts or 0)
+        tracker.update(at, Decimal("3.368"))
+    total = Decimal(3368 + step_wh) / 1000
+    tracker.update(stopped + timedelta(seconds=delay), total)
+    report = {"coverage": "complete", "kwh": float(total)}
+    tracker.attach(report)
+    if not accepted:
+        assert "periods" not in report
+        return
+    assert report["periods"] == [
+        {
+            "started_at": (last - timedelta(minutes=1)).isoformat(),
+            "ended_at": last.isoformat(),
+            "kwh": 3.428,
+        }
+    ]
+    # A second step cannot spend the same minute of power twice.
+    tracker.update(stopped + timedelta(seconds=delay + 60), total + Decimal("0.06"))
+    report = {"coverage": "complete", "kwh": 3.488}
     tracker.attach(report)
     assert "periods" not in report
