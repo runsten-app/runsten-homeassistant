@@ -74,7 +74,8 @@ class PowerDelivery(Delivery):
         self.burst_start = None
         self.last_power = None
         self.late_step = None
-        self.stopped_at = None
+        self.first_stop = None
+        self.pending_start = None
         self.watts = 0
         self.since = at
         self.pending_ws = 0
@@ -88,17 +89,18 @@ class PowerDelivery(Delivery):
             self.valid = False
             return
         self.last_power = at
+        # A gap can also end on the first active report after a pause.
+        if gap > MAX_GAP and self.pending_ws:
+            self.pending_ws = None
         if watts <= ACTIVE_WATTS:
             self.stop(at)
-            # Residual load or missing idle readings make a late step uncertain.
-            if watts or gap > MAX_GAP:
-                self.pending_ws = 0
+            if watts and self.pending_ws:
+                self.pending_ws = None
             return
 
         if self.burst_start:
             self._accumulate(at)
         else:
-            self.pending_ws = 0
             # The meter can advance just before power reports a restart.
             # Keep both bursts together if that step could belong to either.
             if self.late_step is None or at - self.late_step > MAX_GAP:
@@ -116,6 +118,10 @@ class PowerDelivery(Delivery):
     def _accumulate(self, at):
         # Hold the last active reading until the next report. This estimate
         # only checks a delayed step. All reported kWh come from the meter.
+        if self.pending_ws is None or at <= self.since:
+            return
+        if self.pending_start is None:
+            self.pending_start = self.periods[-1][0]
         self.pending_ws += self.watts * (at - self.since).total_seconds()
 
     def stop(self, at):
@@ -128,7 +134,17 @@ class PowerDelivery(Delivery):
             if self.burst_start == end:
                 self.periods[-1] = start, at, energy
             self.burst_start = None
-            self.stopped_at = at
+            if self.pending_start is not None and self.first_stop is None:
+                self.first_stop = at
+
+    def _confirms_final_step(self, at, delta):
+        return (
+            self.pending_ws is not None
+            and self.first_stop is not None
+            and at - self.first_stop <= MAX_FINAL_LAG
+            and at - self.last_power <= MAX_GAP
+            and isclose(float(delta), self.pending_ws / 3_600_000, rel_tol=0.1)
+        )
 
     def _add(self, start, at, delta, unplugged):
         # A final counter step may follow the fall in power. Never extend the
@@ -143,15 +159,17 @@ class PowerDelivery(Delivery):
             self.valid = False
             return
         if not self.burst_start:
-            if at - last > MAX_COUNTER_LAG and (
-                at - self.stopped_at > MAX_FINAL_LAG
-                or at - self.last_power > MAX_GAP
-                or not isclose(float(delta), self.pending_ws / 3_600_000, rel_tol=0.1)
-            ):
-                self.valid = False
-                return
+            if at - last > MAX_COUNTER_LAG:
+                if not self._confirms_final_step(at, delta):
+                    self.valid = False
+                    return
+                # The check covered every burst since the last increase.
+                # Group the same bursts even after many unchanged reports.
+                start = self.pending_start
             self.late_step = at
         self.pending_ws = 0
+        self.pending_start = None
+        self.first_stop = None
         self.since = at
         # Flat reports cannot settle a prior burst. Combine only the periods
         # that could share this increase, preserving their full metered sum.

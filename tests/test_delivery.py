@@ -380,3 +380,69 @@ def test_delayed_meter_step(delay, idle_watts, step_wh, accepted):
     report = {"coverage": "complete", "kwh": 3.488}
     tracker.attach(report)
     assert "periods" not in report
+
+
+@pytest.mark.parametrize(
+    ("restart", "idle_watts", "step_wh", "accepted"),
+    [
+        (90, 0, 120, True),
+        (90, 0, 60, False),
+        (90, 50, 60, False),
+        (90, 50, 120, False),
+        (180, None, 60, False),
+        (180, None, 120, False),
+        (990, 0, 120, False),  # A restart cannot renew the 20-minute allowance.
+    ],
+)
+def test_delayed_step_after_restart(restart, idle_watts, step_wh, accepted):
+    tracker = PowerDelivery(START, 0)
+
+    def at(seconds):
+        return START + timedelta(seconds=seconds)
+
+    # Each burst delivers 60 Wh. The meter stays flat until four minutes
+    # after the second stop, including throughout the pause.
+    for second in range(0, restart + 300, 30):
+        if second < 60 or restart <= second < restart + 60:
+            tracker.power(at(second), 3600)
+        elif second == 60 or second >= restart or idle_watts is not None:
+            tracker.power(at(second), (idle_watts or 0) if second < restart else 0)
+        tracker.update(at(second), 0)
+    tracker.update(at(restart + 300), Decimal(step_wh) / 1000)
+    report = {"coverage": "complete", "kwh": step_wh / 1000}
+    tracker.attach(report)
+    if not accepted:
+        assert "periods" not in report
+        return
+    assert report["periods"] == [
+        {
+            "started_at": START.isoformat(),
+            "ended_at": at(restart + 30).isoformat(),
+            "kwh": 0.12,
+        }
+    ]
+
+
+def test_delayed_step_keeps_only_aligned_solar():
+    tracker = PowerDelivery(START, 0)
+    solar = Solar()
+    for second in range(0, 421, 60):
+        at = START + timedelta(seconds=second)
+        tracker.power(at, 3600 if second < 120 else 0)
+        value = Decimal(0 if not second else 60 if second < 420 else 120) / 1000
+        tracker.update(at, value)
+        solar.update(at, [(at, value), (at, Decimal(0)), (at, Decimal(0))])
+    report = {"coverage": "complete", "kwh": 0.12}
+    tracker.attach(report)
+    assert len(solar.intervals) == 2
+    solar.attach(report, tracker.periods)
+    # Grid readings from the idle interval cannot price the earlier 60 Wh.
+    (period,) = report["periods"]
+    (interval,) = report["supply"]["intervals"]
+    assert (
+        interval["ended_at"]
+        == period["ended_at"]
+        == (START + timedelta(minutes=1)).isoformat()
+    )
+    assert interval["solar_kwh"] == 0.06
+    assert period["kwh"] == 0.12
