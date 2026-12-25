@@ -31,6 +31,14 @@ VIN = "YV1XZK9V0R2000001"
 AT = "2026-11-04T08:00:00Z"
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--charger-replay",
+        action="store_true",
+        help="Write charger-replay.html from the simulated charger tests",
+    )
+
+
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(
     no_deprecated_ha_calls: None, enable_custom_integrations: None

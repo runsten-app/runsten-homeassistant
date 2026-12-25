@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 import logging
 from uuid import UUID, uuid4
 
-from homeassistant.const import CONF_URL
+from homeassistant.const import CONF_URL, STATE_UNAVAILABLE
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
@@ -32,6 +32,8 @@ from .delivery import MAX_GAP, Delivery, PowerDelivery
 from .solar import MAX_SKEW, Solar
 
 _LOGGER = logging.getLogger(__name__)
+SENSOR_GRACE = timedelta(seconds=5)
+POWER_INTERVAL = timedelta(minutes=1)
 RESET_SKEW = timedelta(seconds=5)
 CLOSING_WINDOW = timedelta(minutes=1)
 FINALIZE_AFTER = CLOSING_WINDOW + timedelta(minutes=1)
@@ -385,6 +387,26 @@ async def _track(hass, entry, client, store, needs_pairing):
     data["ready"] = bool(plug and plug.state == "off")
 
     closing = None
+    outages = {}
+
+    def interrupted(entity, state, at, previous):
+        # Wait only for explicit unavailability between two valid reports.
+        # Repeated outages cannot extend either deadline. A missing cable
+        # still discards the entire cycle, even if it returns immediately.
+        unavailable = state is not None and state.state == STATE_UNAVAILABLE
+        if unavailable and previous is not None:
+            outages.setdefault(entity, min(at + SENSOR_GRACE, previous + MAX_GAP))
+        if entity not in outages:
+            return False
+        if at > outages[entity] or not state or state.attributes.get("restored"):
+            if entity == period_power:
+                delivery.valid = False
+            else:
+                data["active"]["partial"] = True
+        elif unavailable:
+            return True
+        del outages[entity]
+        return False
 
     async def persist():
         snapshot = {
@@ -435,15 +457,21 @@ async def _track(hass, entry, client, store, needs_pairing):
             if stopped or not current():
                 return
             at = event.time_fired
-            if event.data["entity_id"] == period_power:
-                if isinstance(delivery, PowerDelivery) and not closing:
-                    delivery.power(at, _power_watts(event.data["new_state"], at))
+            entity = event.data["entity_id"]
+            state = event.data["new_state"]
+            if entity == period_power:
+                if (
+                    isinstance(delivery, PowerDelivery)
+                    and not closing
+                    and not interrupted(entity, state, at, delivery.last_power)
+                ):
+                    delivery.power(at, _power_watts(state, at))
                 return
-            if event.data["entity_id"] in grid:
+            if entity in grid:
                 if solar and not closing:
                     estimate(at, event)
                 return
-            cable = event.data["entity_id"] == opts["plug"]
+            cable = entity == opts["plug"]
             was_closing = closing
             before = len(data.get("pending", []))
             if closing:
@@ -451,7 +479,6 @@ async def _track(hass, entry, client, store, needs_pairing):
                 if at >= ended + FINALIZE_AFTER:
                     finish()
                 elif cable:
-                    state = event.data["new_state"]
                     if state is None or state.state not in ("on", "off"):
                         closing = None  # observe discards the ambiguous session below
                     elif state.state == "on":
@@ -462,13 +489,13 @@ async def _track(hass, entry, client, store, needs_pairing):
                     # Freeze energy after the first minute. A late change in
                     # the next minute invalidates coverage before any upload.
                     last = sample(meter)
-                    late = sample(event.data["new_state"])
+                    late = sample(state)
                     if last is not None and late is not None and late[0] == last[0]:
                         return
                     data["active"]["partial"] = True
                     finish()
                 else:
-                    meter = event.data["new_state"]
+                    meter = state
                     previous = data["active"].copy()
                     reading = sample(meter)
                     if "zero_at" in previous:
@@ -485,23 +512,44 @@ async def _track(hass, entry, client, store, needs_pairing):
                     if previous != data["active"]:
                         await persist()
                     return
+            active = data.get("active")
             if cable:
-                plug = event.data["new_state"]
+                plug = state
+                # A cable attribute change cannot confirm a missing counter.
+                if plug and plug.state == "on" and opts["meter"] in outages:
+                    return
             else:
-                meter = event.data["new_state"]
-            if plug and plug.state == "off" and data.get("active"):
+                previous = meter
+                meter = state
+                if active and "last" in active:
+                    prior = (
+                        previous.last_reported
+                        if previous and not previous.attributes.get("restored")
+                        else None
+                    )
+                    if interrupted(entity, meter, at, prior):
+                        if solar:
+                            solar.previous = None
+                        return
+            if plug and plug.state == "off" and active:
+                if opts["meter"] in outages:
+                    active["partial"] = True
+                if period_power in outages:
+                    delivery.valid = False
+                outages.clear()
                 # The cable and the counter can report in either order. Keep
                 # the cable timestamp even when several final samples follow.
                 if isinstance(delivery, PowerDelivery):
                     delivery.stop(at)
-                closing = (at, "zero_at" in data["active"])
+                closing = (at, "zero_at" in active)
             else:
-                starting = not data.get("active")
+                starting = not active
                 reading = sample(meter)
                 accepted = observe(
                     data, plug.state if plug else None, reading, at.isoformat()
                 )
                 if not data.get("active"):
+                    outages.clear()
                     delivery = None
                 elif delivery and not cable and accepted:
                     delivery.update(at, reading[0])
@@ -627,9 +675,7 @@ def _power_watts(state, now):
     ):
         return None
     scale = {"W": 1, "kW": 1000}.get(state.attributes.get("unit_of_measurement"))
-    if not scale or not timedelta(0) <= now - state.last_reported < timedelta(
-        seconds=90
-    ):
+    if not scale or not timedelta(0) <= now - state.last_reported < MAX_GAP:
         return None
     try:
         value = Decimal(state.state)
@@ -659,6 +705,11 @@ def live_sample(hass, opts, now):
         or plug.state != "on"
         or charger.last_reported < plug.last_changed
     ):
+        return None
+    # A minute poll out of phase with uploads can expire before every
+    # next send. Leave the slot open for the next report, including after
+    # token renewal. A fresh zero should still clear the display promptly.
+    if reading["power_w"] and now - charger.last_reported >= MAX_GAP - POWER_INTERVAL:
         return None
     if not opts.get("live_solar") or not reading["power_w"]:
         return reading
@@ -738,7 +789,15 @@ def track_power(hass, entry, client, current, needs_pairing):
             and reading["power_w"]
             and "supply" not in reading
         ):
-            due = max(due, now + MAX_SKEW)
+            # Re-aligning to the charger can leave less than ten seconds
+            # before the previous reading expires. Never extend that gap
+            # just to wait for the optional grid split.
+            grid_due = now + MAX_SKEW
+            if last_sample:
+                expires = dt_util.parse_datetime(last_sample) + MAX_GAP
+                if now <= expires:
+                    grid_due = min(grid_due, expires)
+            due = max(due, grid_due)
         if due > now:
             cancel = async_track_point_in_utc_time(hass, wake, due)
             return
@@ -783,7 +842,7 @@ def track_power(hass, entry, client, current, needs_pairing):
         finally:
             if attempted_at is not None:
                 last_sample = reading["sampled_at"]
-                next_send = max(next_send or now, attempted_at + timedelta(minutes=1))
+                next_send = max(next_send or now, attempted_at + POWER_INTERVAL)
             sending = False
             if pending:
                 pending = False

@@ -160,10 +160,11 @@ flat, the check covers both bursts and groups them together. The increase must
 arrive within 20 minutes of the first unresolved stop and agree with the
 estimate within 10%. Power must read zero during the pause, with reports at
 most 90 seconds apart. Some chargers report a low value just before restarting.
-After a zero reading, a single reading above 0 W and at most 100 W is allowed
-if the next reading exceeds 100 W within 20 seconds. This low reading adds no
-energy to the estimate. If the checks fail, Home Assistant sends only the
-plug-in total.
+After zero, the charger may repeat the same value above 0 W and at most 100 W.
+Power must exceed 100 W within 20 seconds of the first low reading. Repeats
+add no energy and do not extend the deadline. A different low value or a
+return to zero invalidates the estimate. If the checks fail, Home Assistant
+sends only the plug-in total.
 
 If an increase spans more than 90 seconds between reports, the baseline is stale,
 or the session would exceed 512 periods, Home Assistant sends the plug-in total
@@ -185,17 +186,45 @@ Reconnecting ends this check early. Later readings cannot revise a finished sess
 If the charger clears its session counter within five seconds before or after
 unplugging, Home Assistant keeps the last measured total and delivery periods.
 A temporary dip to a nonzero value followed by a return to the previous reading
-within 90 seconds adds no energy. Missing readings, unresolved drops and resets
-away from unplugging still mark the total partial. A restart during a session
-or a lost cable signal discards that uncertain session. Sharing starts at the next
-observed connection. Check totals against the charger’s independent session counter,
-including overnight and paused sessions.
+within 90 seconds adds no energy.
+
+While the cable stays connected, the meter or power sensor can briefly report
+`unavailable`. It must recover within five seconds of the first such report,
+with at most 90 seconds between valid readings. No missing reading is treated
+as zero. The charger meter supplies all energy totals.
+
+If the charger meter becomes unavailable, the solar estimate skips that
+interval. If the meter misses the deadline or is still unavailable at unplug,
+the total is partial. Other missing meter readings, unresolved drops and
+resets away from unplugging also mark the total partial.
+
+If only the power sensor becomes unavailable, the charger and grid counters
+can still provide the session's solar estimate. If the sensor misses the
+deadline or is still unavailable at unplug, the metered total remains
+available without the power-based breakdown.
+
+A restart during a session or a lost cable signal discards that uncertain
+session. Sharing starts at the next observed connection. Check totals against
+the charger’s independent session counter, including overnight and paused
+sessions.
 
 ### Live charger power
 
 Enable **Share live charger power** separately from completed sessions. Select the cable sensor, a dedicated power sensor in W or kW and the vehicle that uses this charger. Pair as above. Live-only sharing needs no energy meter. Use this only when the vehicle assignment is reliable. If several cars share the charger, turn live sharing off before changing cars and select the correct vehicle.
 
-While plugged in, a fresh power report triggers an upload. If reports arrive more than once a minute, Home Assistant sends the latest reading when the minute is up. With live solar enabled, it can wait up to ten seconds for the grid sensors. A steady 7.2 kW counts when Home Assistant receives another report of the same value. A cached value with no report for 90 seconds expires. Unavailable readings and failed uploads are skipped. The sensor timestamp, watts and selected vehicle ID travel to Runsten. No power history is queued. Runsten needs an open charge at the paired place. Vehicle polling keeps its existing schedule.
+While plugged in, Home Assistant uploads power at most once a minute. If the
+latest positive reading is already 30 seconds old when an upload is due,
+Home Assistant waits for the next report. This keeps a charger reporting
+once a minute in sync with uploads. A zero reading goes out at the first
+opportunity. With live solar enabled, Home Assistant can wait up to ten
+seconds for the grid sensors without delaying an upload past the previous
+reading’s expiry.
+
+A steady 7.2 kW counts when Home Assistant receives another report of the same
+value. A cached value with no report for 90 seconds expires. Unavailable
+readings and failed uploads are skipped. The sensor timestamp, watts and selected
+vehicle ID travel to Runsten. No power history is queued. Runsten needs an open
+charge at the paired place. Vehicle polling keeps its existing schedule.
 
 For one dedicated charger with solar panels, no battery storage and no other generation, enable **Estimate live solar power**. Select separate non-negative import and export power sensors for the whole property, including the charger, in W or kW. Each sensor must confirm even an unchanged value. A single signed power sensor is insufficient.
 
@@ -274,6 +303,28 @@ uv pip install -p .venv -r requirements_test.txt
 .venv/bin/pytest
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 ```
+
+Run `.venv/bin/pytest -q tests/test_charger_replay.py` to replay charger events
+without hardware or a Runsten account. The simulator in `tests/charger.py` drives
+Home Assistant state changes and repeated reports against a frozen clock. Use
+`await charger.at(60, power=7200, meter=120)` for watts and cumulative Wh at
+60 seconds from plug-in. The simulator fires live upload timers between reports.
+An empty tick such as `await charger.at(90)` advances the clock without a new
+reading. The simulated client records upload times and payloads in
+`charger.live` and `charger.sessions`.
+
+### Visual charger replay
+
+Run `.venv/bin/pytest -q tests/test_charger_replay.py --charger-replay` and open
+`charger-replay.html` at the repository root in a browser. This local file is
+generated from the test run and works offline. It needs no server or extra
+Home Assistant installation. Run the command again after changing the integration.
+
+Choose a sensor interruption, a polling offset or a repeated low reading.
+Click the chart or step between events to compare charger power with the
+last live upload and its age. The dots mark uploads to the mock client.
+The final periods come from the completed session payload. The Zaptec replay
+reconstructs the published windows with simulated intermediate readings.
 
 ## Licence
 

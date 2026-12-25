@@ -11,8 +11,8 @@ from custom_components.runsten.api import RunstenClient, RunstenConnectionError
 from custom_components.runsten.charging import storage
 from custom_components.runsten.solar import Solar
 
+from .charger import OPTS
 from .conftest import hosted_entry, mock_hosted, setup
-from .test_charging import OPTS
 
 SOLAR = dict(
     **OPTS, estimate_solar=True, grid_import="sensor.bought", grid_export="sensor.sold"

@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Runsten · Simulateur de borne</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: var(--foreground, light-dark(#192c39, #eff3f8));
+        --dim: var(--muted-foreground, light-dark(#546878, #a7b5c3));
+        --edge: var(--border, light-dark(#dce4e8, #384450));
+        --surface: var(--card, light-dark(#f5f8fa, #1d2732));
+        --power: light-dark(#00796e, #4ad7bc);
+        --send: light-dark(#6843c4, #b89dff);
+        --gap: light-dark(#b7470d, #ffa677);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        font: 14px/1.45 var(--font-sans, system-ui, sans-serif);
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        max-width: 900px;
+        margin: auto;
+      }
+      header,
+      .row,
+      .legend,
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      header,
+      .row {
+        justify-content: space-between;
+      }
+      header {
+        margin: 12px 0 16px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 19px;
+        letter-spacing: -0.03em;
+        font-weight: 650;
+      }
+      small,
+      .legend {
+        color: var(--dim);
+        font-size: 12px;
+      }
+      button,
+      select {
+        color: inherit;
+        font: inherit;
+        background: var(--surface);
+        padding: 7px 10px;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        min-height: 36px;
+        max-width: 100%;
+      }
+      button:hover,
+      select:hover {
+        border-color: var(--dim);
+      }
+      :focus-visible {
+        outline: 2px solid var(--send);
+        outline-offset: 2px;
+      }
+      select {
+        width: 100%;
+        margin-top: 4px;
+        color: var(--ink);
+        font-size: 14px;
+      }
+      .filters {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      label {
+        font-size: 12px;
+        color: var(--dim);
+        min-width: 0;
+      }
+      .legend {
+        gap: 16px;
+      }
+      .legend span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .legend i {
+        display: inline-block;
+        width: 17px;
+        height: 3px;
+        background: var(--power);
+        border-radius: 3px;
+      }
+      .legend .upload {
+        background: var(--send);
+        height: 8px;
+        width: 8px;
+        border-radius: 50%;
+      }
+      .legend .loss {
+        background: var(--gap);
+        width: 8px;
+        height: 8px;
+        transform: rotate(45deg);
+        border-radius: 1px;
+      }
+      #plot {
+        display: block;
+        width: 100%;
+        height: 192px;
+        touch-action: pan-y;
+        cursor: crosshair;
+        user-select: none;
+      }
+      text {
+        font: 11px var(--font-sans, system-ui);
+        fill: var(--dim);
+      }
+      .controls {
+        flex-wrap: nowrap;
+        gap: 6px;
+      }
+      .controls button {
+        display: grid;
+        place-items: center;
+        min-width: 36px;
+        padding: 6px;
+      }
+      #play {
+        background: var(--ink);
+        color: var(--background, Canvas);
+        border: none;
+      }
+      input {
+        accent-color: var(--power);
+        flex: 1;
+        min-width: 25px;
+        margin: 0 6px;
+      }
+      time {
+        font: 600 13px var(--font-mono, monospace);
+        min-width: 10ch;
+        text-align: right;
+      }
+      #speed {
+        width: auto;
+        margin: 0;
+        padding: 4px;
+        font-size: 13px;
+      }
+      .controls button:disabled {
+        opacity: 0.45;
+      }
+      #values strong {
+        font-weight: 550;
+      }
+      #values span {
+        color: var(--dim);
+      }
+      #values strong {
+        color: var(--ink);
+      }
+      @media (max-width: 410px) {
+        .controls {
+          display: grid;
+          grid-template-columns: auto auto auto 1fr auto;
+          gap: 4px;
+        }
+        .controls input {
+          grid-column: 1/-1;
+          grid-row: 1;
+          width: 100%;
+          margin: 0;
+        }
+        .controls time {
+          grid-row: 2;
+          grid-column: 4;
+        }
+        #speed {
+          grid-column: 5;
+          grid-row: 2;
+        }
+      }
+      #detail {
+        margin: 14px 0;
+        border-top: 1px solid var(--edge);
+        border-bottom: 1px solid var(--edge);
+        padding: 12px 0;
+      }
+      #detail .row {
+        justify-content: start;
+        gap: 5px 20px;
+        font-size: 13px;
+      }
+      #reading {
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+      #focus {
+        color: var(--power);
+        background: none;
+        padding: 0 8px;
+        min-height: 30px;
+        font-size: 12px;
+      }
+      #total {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      #periods {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 9px 0;
+      }
+      #periods button {
+        flex: auto;
+        font-size: 12px;
+        padding: 6px 8px;
+        text-align: left;
+      }
+      #periods b {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      #periods button[aria-current="true"] {
+        border-color: var(--power);
+        background: color-mix(in srgb, var(--power) 10%, transparent);
+      }
+      #periods small {
+        display: block;
+        font-size: 11px;
+      }
+      footer {
+        margin: 12px 0;
+        font-size: 12px;
+        color: var(--dim);
+      }
+      @media (max-width: 500px) {
+        .filters {
+          grid-template-columns: 1fr;
+          gap: 6px;
+        }
+        .legend {
+          gap: 10px;
+          font-size: 11px;
+        }
+        #detail .row {
+          gap: 4px 12px;
+        }
+        #periods button {
+          flex: 1 0 46%;
+        }
+        #detail span {
+          display: block;
+        }
+      }
+      @media (pointer: coarse) {
+        button,
+        select,
+        #focus {
+          min-height: 44px;
+        }
+        .controls button {
+          min-width: 44px;
+        }
+        select {
+          font-size: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Simulateur de borne</h1>
+        <small>Home Assistant · Relecture locale</small>
+      </header>
+      <div class="filters">
+        <label>Scénario<select id="scenario"></select></label>
+        <label
+          ><span id="parameter"></span
+          ><select id="variant"></select
+        ></label>
+      </div>
+      <div class="row">
+        <div class="legend">
+          <span><i></i>Borne · kW</span
+          ><span><i class="upload"></i>Envoi simulé</span
+          ><span id="gap"><i class="loss"></i>Coupure</span>
+        </div>
+        <button id="focus"></button>
+      </div>
+      <svg
+        id="plot"
+        role="img"
+        aria-label="Puissance signalée par la borne et instants des envois simulés, en UTC"
+      ></svg>
+      <div class="controls">
+        <button id="play" aria-label="Lecture">▶</button>
+        <button id="prev" aria-label="Événement précédent">|◀</button>
+        <button id="next" aria-label="Événement suivant">▶|</button>
+        <input
+          type="range"
+          min="0"
+          step="0.1"
+          id="position"
+          aria-label="Heure de simulation en UTC"
+        />
+        <time id="clock"></time>
+        <select id="speed" aria-label="Vitesse de lecture">
+          <option value="1">×1</option>
+          <option value="4">×4</option>
+          <option value="30">×30</option>
+          <option value="60">×60</option>
+        </select>
+      </div>
+      <section id="detail">
+        <div id="reading" aria-live="polite"></div>
+        <div class="row" id="values"></div>
+      </section>
+      <div class="row">
+        <div id="total"></div>
+        <small id="status"></small>
+      </div>
+      <div id="periods"></div>
+      <footer id="note"></footer>
+    </main>
+    <script id="data" type="application/json">
+      __TRACES__
+    </script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const traces = JSON.parse($("data").textContent);
+      const names = { power: "puissance", meter: "compteur", plug: "câble" };
+      const modes = {
+        pauses: [
+          "Zaptec · Quatre pauses",
+          "Coupure des capteurs",
+          "3ᵉ pause",
+          "Session reconstituée à partir des cinq périodes publiées. Les relevés intermédiaires sont simulés.",
+        ],
+        offset: [
+          "Puissance en direct",
+          "Décalage des relevés",
+          "Échéance à 60 s",
+          "La borne répète son relevé toutes les 60 s. Si le relevé positif date déjà de 30 s à l’échéance, Home Assistant attend le suivant.",
+        ],
+        ramp: [
+          "Redémarrage · Valeur répétée",
+          "Puissance au redémarrage",
+          "Voir la reprise",
+          "Quatre relevés identiques précèdent la reprise. Le compteur confirme ensuite l’énergie des deux périodes regroupées.",
+        ],
+      };
+      let run, events, times, position, frame;
+      const num = (v, digits = 0) =>
+        v.toLocaleString("fr-FR", {
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits,
+        });
+      const power = (value) =>
+        value < 1000 ? num(value) + " W" : num(value / 1000, 2) + " kW";
+      const energy = (value) => num(value, 3) + " kWh";
+      const clock = (t) =>
+        new Date(Date.parse(run.start) + Math.round(t * 1000))
+          .toISOString()
+          .slice(11, 19);
+      const x = (t) => 29 + (($("plot").clientWidth - 41) * t) / run.duration;
+      function draw() {
+        const svg = $("plot"),
+          width = svg.clientWidth;
+        const reports = events.filter((e) => e[1] === "power");
+        const high =
+          Math.ceil(Math.max(...reports.map((e) => Number(e[2]) || 0)) / 2000) *
+          2;
+        const y = (w) => 134 - (110 * w) / (high * 1000);
+        let html = "";
+        for (const k of [0, high / 2, high]) {
+          const h = y(k * 1000);
+          html += `<path stroke="var(--edge)" d="M29 ${h}H${x(run.duration)}"/>
+                    <text x="21" y="${h + 4}" text-anchor="end">${k}</text>`;
+        }
+        const ticks = width < 460 ? 3 : 6;
+        for (let i = 0; i <= ticks; i++) {
+          const t = (run.duration * i) / ticks;
+          const anchor = i === 0 ? "start" : i === ticks ? "end" : "middle";
+          html += `<text x="${x(t)}" y="181" text-anchor="${anchor}">${clock(t)}</text>`;
+        }
+        let path = "";
+        reports.forEach(([t, , w], i) => {
+          const end = reports[i + 1]?.[0] ?? run.duration;
+          // Break the line across missing reports. Never draw a false zero.
+          if (typeof w !== "number") return;
+          const h = y(w);
+          html += `<rect x="${x(t)}" width="${x(end) - x(t)}" y="${h}"
+                     height="${134 - h}" fill="var(--power)" opacity=".13"/>`;
+          path +=
+            typeof reports[i - 1]?.[2] === "number" ? `V${h}` : `M${x(t)} ${h}`;
+          path += `H${x(end)}`;
+        });
+        html += `<path fill="none" stroke="var(--power)" stroke-width="2.2" stroke-linejoin="round" d="${path}"/>`;
+        for (const [sent] of run.uploads)
+          html += `<circle cx="${x(sent)}" cy="153" r="3.3" fill="var(--send)"/>`;
+        for (const t of new Set(
+          events.filter((e) => e[2] === "unavailable").map((e) => e[0]),
+        )) {
+          html += `<path stroke="var(--gap)" stroke-dasharray="3 3" d="M${x(t)} 14V138"/>
+                 <path fill="var(--gap)" d="M${x(t)} 3l6 6 -6 6 -6 -6Z"/>`;
+        }
+        svg.innerHTML =
+          html +
+          `<g id="cursor">
+          <path d="M0 17V161" stroke="var(--ink)" stroke-width="1.5"/>
+          <path fill="var(--ink)" d="M-4 17h8l-4 5Z"/></g>`;
+        update(position);
+      }
+      function update(t) {
+        position = Math.min(run.duration, Math.max(0, Math.round(t * 10) / 10));
+        $("position").value = position;
+        $("cursor").setAttribute(
+          "transform",
+          "translate(" + x(position) + " 0)",
+        );
+        const when =
+          clock(position) +
+          (position % 1 ? "," + (Math.round(position * 10) % 10) : "");
+        $("clock").textContent = when;
+        $("prev").disabled = position === 0;
+        $("next").disabled = position === run.duration;
+        $("position").setAttribute("aria-valuetext", when + " UTC");
+        const latest = (sensor) =>
+          events.findLast((e) => e[0] <= position && e[1] === sensor)?.[2];
+        const watts = latest("power"),
+          wh = latest("meter");
+        const sent = run.uploads.findLast((u) => u[0] <= position);
+        const age = sent ? Math.floor(position - sent[1]) : null;
+        const missing = ["power", "meter"].filter(
+          (s) => latest(s) === "unavailable",
+        );
+        const repeats = events.filter(
+          (e) => e[0] <= position && e[1] === "power" && e[2] === watts,
+        ).length;
+        let state =
+          watts > 100
+            ? "En charge"
+            : watts > 0
+              ? "Faible puissance"
+              : "En pause";
+        if (latest("plug") === "off") state = "Câble débranché";
+        else if (missing.length)
+          state = "Indisponible · " + missing.map((s) => names[s]).join(" et ");
+        else if (run.scenario === "ramp" && watts > 0 && watts <= 100)
+          state += " · relevé " + repeats + " sur 4";
+        if ($("reading").textContent !== state)
+          $("reading").textContent = state;
+        const values = [
+          ["Borne", typeof watts === "number" ? power(watts) : "—"],
+        ];
+        if (run.scenario !== "offset")
+          values.push([
+            "Compteur",
+            typeof wh === "number" ? energy(wh / 1000) : "—",
+          ]);
+        values.push([
+          "Direct",
+          !sent || latest("plug") === "off"
+            ? "—"
+            : age >= 90
+              ? "expiré"
+              : power(sent[2]) + " · " + age + " s",
+        ]);
+        $("values").replaceChildren(
+          ...values.map(([label, value]) => {
+            const el = document.createElement("span");
+            const number = document.createElement("strong");
+            number.textContent = value;
+            el.append(label + " ", number);
+            return el;
+          }),
+        );
+        run.periods.forEach(([a, b], i) =>
+          $("periods").children[i].setAttribute(
+            "aria-current",
+            String(position >= a && position <= b),
+          ),
+        );
+      }
+      function stop() {
+        cancelAnimationFrame(frame);
+        frame = null;
+        $("play").textContent = "▶";
+        $("play").setAttribute("aria-label", "Lecture");
+      }
+      function seek(t) {
+        stop();
+        update(t);
+      }
+      function selectTrace() {
+        stop();
+        run = traces[Number($("variant").value)];
+        $("speed").value = run.scenario === "ramp" ? 1 : 30;
+        events = run.events.filter((e) => e[0] <= run.duration);
+        times = [
+          ...new Set([
+            0,
+            ...events.map((e) => e[0]),
+            ...run.uploads.map((u) => u[0]),
+            run.duration,
+            run.focus,
+          ]),
+        ].sort((a, b) => a - b);
+        position = run.focus;
+        $("position").max = run.duration;
+        $("gap").style.display = events.some((e) => e[2] === "unavailable")
+          ? "flex"
+          : "none";
+        $("periods").replaceChildren();
+        for (const [a, b, kwh] of run.periods) {
+          const button = document.createElement("button");
+          button.innerHTML =
+            "<b>" +
+            energy(kwh) +
+            "</b><small>" +
+            clock(a) +
+            " – " +
+            clock(b) +
+            "</small>";
+          button.onclick = () => seek(a);
+          $("periods").append(button);
+        }
+        $("total").textContent =
+          run.kwh === null
+            ? run.uploads.length + " envois simulés"
+            : "Bilan final · " + energy(run.kwh);
+        $("status").textContent =
+          run.kwh === null
+            ? "Sur " + num(run.duration / 60) + " min"
+            : run.coverage === "complete"
+              ? "Session complète · " +
+                run.periods.length +
+                (run.periods.length === 1 ? " période" : " périodes")
+              : "Session partielle · détail indisponible";
+        $("note").textContent = modes[run.scenario][3] + " Horaires UTC.";
+        draw();
+      }
+      function selectScenario() {
+        const mode = $("scenario").value;
+        $("parameter").textContent = modes[mode][1];
+        $("focus").textContent = modes[mode][2];
+        $("variant").replaceChildren();
+        traces.forEach(({ scenario, variant }, i) => {
+          if (scenario !== mode) return;
+          let label = variant;
+          if (mode === "pauses") {
+            const [seconds, ...sensors] = variant;
+            label = seconds
+              ? seconds + " s · " + sensors.map((s) => names[s]).join(" puis ")
+              : "Sans coupure";
+          }
+          $("variant").add(new Option(label, i));
+        });
+        selectTrace();
+      }
+      $("scenario").onchange = selectScenario;
+      $("variant").onchange = selectTrace;
+      $("position").oninput = (e) => seek(Number(e.target.value));
+      $("focus").onclick = () => seek(run.focus);
+      $("next").onclick = () =>
+        seek(times.find((t) => t > position) ?? run.duration);
+      $("prev").onclick = () => seek(times.findLast((t) => t < position) ?? 0);
+      $("plot").onclick = (e) =>
+        seek(
+          ((e.clientX - $("plot").getBoundingClientRect().left - 29) *
+            run.duration) /
+            ($("plot").clientWidth - 41),
+        );
+      $("play").onclick = () => {
+        if (frame) {
+          stop();
+          return;
+        }
+        if (position === run.duration) update(0);
+        let previous = performance.now(),
+          elapsed = position;
+        $("play").textContent = "Ⅱ";
+        $("play").setAttribute("aria-label", "Pause");
+        function tick(time) {
+          elapsed +=
+            (Math.max(0, time - previous) * Number($("speed").value)) / 1000;
+          previous = time;
+          if (Math.round(elapsed * 10) !== Math.round(position * 10))
+            update(elapsed);
+          if (position === run.duration) stop();
+          else frame = requestAnimationFrame(tick);
+        }
+        frame = requestAnimationFrame(tick);
+      };
+      for (const [key, [title]] of Object.entries(modes)) {
+        if (traces.some((t) => t.scenario === key))
+          $("scenario").add(new Option(title, key));
+      }
+      selectScenario();
+      new ResizeObserver(draw).observe($("plot"));
+    </script>
+  </body>
+</html>
