@@ -180,6 +180,42 @@
       },
       "openings_read_at": {
         "name": "Dører sist lest"
+      },
+      "charging_current": {
+        "name": "Ladestrøm"
+      },
+      "charging_voltage": {
+        "name": "Ladespenning"
+      },
+      "charge_time_left": {
+        "name": "Gjenstående ladetid"
+      },
+      "climate_setpoint": {
+        "name": "Innstilt kupétemperatur"
+      },
+      "software_update": {
+        "name": "Programvareoppdatering",
+        "state": {
+          "none": "Ingen",
+          "available": "Tilgjengelig",
+          "scheduled": "Planlagt",
+          "downloading": "Lastes ned",
+          "waiting_wifi": "Venter på Wi-Fi",
+          "installing": "Installeres",
+          "other": "Annet"
+        }
+      },
+      "tyre_pressure_front_left": {
+        "name": "Dekktrykk foran venstre"
+      },
+      "tyre_pressure_front_right": {
+        "name": "Dekktrykk foran høyre"
+      },
+      "tyre_pressure_rear_left": {
+        "name": "Dekktrykk bak venstre"
+      },
+      "tyre_pressure_rear_right": {
+        "name": "Dekktrykk bak høyre"
       }
     },
     "binary_sensor": {
@@ -245,11 +281,19 @@
       },
       "sentry": {
         "name": "Vaktmodus"
+      },
+      "tyres": {
+        "name": "Dekk"
       }
     },
     "device_tracker": {
       "location": {
         "name": "Posisjon"
+      }
+    },
+    "update": {
+      "software": {
+        "name": "Programvare"
       }
     }
   },

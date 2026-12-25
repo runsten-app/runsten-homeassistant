@@ -10,7 +10,7 @@ A client of Runsten's API, in Python, inside Home Assistant:
 
 - **By default, the hosted offer** (`https://my.runsten.app`): its own routes under
   `/api/cloud/homeassistant/` (`account`, `vehicles`, `vehicles/{id}`, `vehicles/{id}/state`,
-  `states`). `states` gives every vehicle in one request. Signed in with Runsten (OAuth 2 with
+  `vehicles/{id}/health`, `states`). `states` gives every vehicle in one request. Signed in with Runsten (OAuth 2 with
   PKCE, Home Assistant's `config_entry_oauth2_flow`): a public client whose `client_id` is the
   URL of its metadata document, `https://runsten.app/homeassistant/client.json`, which names My
   Home Assistant's `https://my.home-assistant.io/redirect/oauth` as its only redirection; every
@@ -50,12 +50,15 @@ tests/               pytest-homeassistant-custom-component, the API mocked (aioc
 
 - **The entities are MQTT discovery's** (the core's `internal/publish`): same names, device
   classes, units, and the same "told only where the vehicle tells it" for the climate and the
-  openings. Unique IDs are `<vehicle id>_<key>`, distinct from MQTT's `runsten_<id>_<object>`.
+  openings. The charge's current, voltage and time left are this integration's only. Unique
+  IDs are `<vehicle id>_<key>`, distinct from MQTT's `runsten_<id>_<object>`.
 - **Unknown is `None`, never a zero** or an off; unavailable while Runsten does not answer.
 - **A device per vehicle**, named as the web interface does (`coordinator.label`), never by its
   VIN. The VIN is never shown, logged or stored.
 - **One request a minute per account** (`states`); nothing polls faster: Runsten reads a vehicle
-  once a minute at best.
+  once a minute at best. The vehicles' health, details and offer are read
+  once an hour, the health in the background: the states never wait for it, and one that
+  cannot be read keeps the last.
 - **Translations**: English, French, Swedish, Spanish, German, Dutch, Norwegian (Bokmål) and
   Italian together, the same keys, no URL in a string (hassfest refuses it: a placeholder).
   Runsten's offers are Free/Plus, Gratuit/Plus, Gratis/Plus (Swedish and Italian), Free/Plus

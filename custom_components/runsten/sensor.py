@@ -1,4 +1,4 @@
-"""The sensors of a vehicle: battery, range, charge, odometer, temperatures."""
+"""The sensors of a vehicle: battery, range, charge, odometer, temperatures, tyres."""
 
 from __future__ import annotations
 
@@ -15,9 +15,13 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
     UnitOfLength,
     UnitOfPower,
+    UnitOfPressure,
     UnitOfTemperature,
+    UnitOfTime,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -31,6 +35,9 @@ from .entity import (
     checked_at,
     reading,
     tells_climate,
+    tells_current,
+    tells_software,
+    tyres,
 )
 
 PARALLEL_UPDATES = 0
@@ -56,6 +63,45 @@ def _openings_read_at(state: State) -> datetime | None:
     """When the doors and windows were last read, the older of the two."""
     read = [t for t in (checked_at(state, "doors"), checked_at(state, "windows")) if t]
     return min(read, default=None)
+
+
+def _time_left(state: State) -> int | None:
+    """How long the vehicle expects its charge to run, in seconds."""
+    left = reading(state, "charging", "time_left")
+    return left.get("duration_s") if isinstance(left, dict) else None
+
+
+UPDATE_STATUSES = (
+    "available",
+    "scheduled",
+    "downloading",
+    "waiting_wifi",
+    "installing",
+)
+
+
+def _software_update(state: State) -> str:
+    """Where the update stands: none when none waits, other for a status not known."""
+    update = reading(state, "software_update")
+    if update is None:
+        return "none"
+    status = update.get("status")
+    return status if status in UPDATE_STATUSES else "other"
+
+
+def _tyre_pressure(wheel: str) -> RunstenSensorDescription:
+    """Describe a tyre's pressure, for a vehicle that tells more than a warning."""
+    key = f"tyre_pressure_{wheel}"
+    return RunstenSensorDescription(
+        key=key,
+        translation_key=key,
+        device_class=SensorDeviceClass.PRESSURE,
+        native_unit_of_measurement=UnitOfPressure.KPA,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda s: tyres(s).get(wheel, {}).get("pressure_kpa"),
+        exists_fn=lambda s: tyres(s).get(wheel, {}).get("pressure_kpa") is not None,
+    )
 
 
 SENSORS: tuple[RunstenSensorDescription, ...] = (
@@ -100,6 +146,35 @@ SENSORS: tuple[RunstenSensorDescription, ...] = (
         value_fn=lambda s: _kw(reading(s, "charging", "power_w")),
     ),
     RunstenSensorDescription(
+        key="charging_current",
+        suggested_display_precision=0,
+        translation_key="charging_current",
+        device_class=SensorDeviceClass.CURRENT,
+        native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda s: reading(s, "charging", "current_a"),
+        exists_fn=tells_current,
+    ),
+    RunstenSensorDescription(
+        key="charging_voltage",
+        suggested_display_precision=0,
+        translation_key="charging_voltage",
+        device_class=SensorDeviceClass.VOLTAGE,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda s: reading(s, "charging", "voltage_v"),
+        exists_fn=tells_current,
+    ),
+    RunstenSensorDescription(
+        key="charge_time_left",
+        suggested_display_precision=0,
+        translation_key="charge_time_left",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_unit_of_measurement=UnitOfTime.MINUTES,
+        value_fn=_time_left,
+    ),
+    RunstenSensorDescription(
         key="target_soc",
         translation_key="target_soc",
         native_unit_of_measurement=PERCENTAGE,
@@ -140,6 +215,27 @@ SENSORS: tuple[RunstenSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda s: reading(s, "climate", "cabin_temp_c"),
         exists_fn=tells_climate,
+    ),
+    RunstenSensorDescription(
+        key="climate_setpoint",
+        suggested_display_precision=1,
+        translation_key="climate_setpoint",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        value_fn=lambda s: reading(s, "climate", "setpoint_c"),
+        exists_fn=tells_climate,
+    ),
+    RunstenSensorDescription(
+        key="software_update",
+        translation_key="software_update",
+        device_class=SensorDeviceClass.ENUM,
+        options=["none", *UPDATE_STATUSES, "other"],
+        value_fn=_software_update,
+        exists_fn=tells_software,
+    ),
+    *(
+        _tyre_pressure(w)
+        for w in ("front_left", "front_right", "rear_left", "rear_right")
     ),
     RunstenSensorDescription(
         key="openings_read_at",

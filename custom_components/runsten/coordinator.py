@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import Counter
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 import logging
@@ -47,7 +48,8 @@ class RunstenData:
     """What the coordinator read of the account."""
 
     account: Account | None = None
-    # The vehicles (the core's Vehicle) and their states (State), by vehicle ID.
+    # The vehicles (the core's Vehicle) and their states (State), by vehicle ID. A state
+    # also has its vehicle's health (Health) under "health", None until it is read.
     vehicles: dict[str, dict[str, Any]] = field(default_factory=dict)
     states: dict[str, dict[str, Any]] = field(default_factory=dict)
     # Each vehicle's name, as the web interface gives it (labels).
@@ -74,6 +76,8 @@ class RunstenCoordinator(DataUpdateCoordinator[RunstenData]):
         self.subscribe_power: Callable[[str | None], None] | None = None
         self.stop_charging: Callable[[], Awaitable[None]] | None = None
         self._details_at: datetime | None = None
+        self._health: dict[str, dict[str, Any] | None] = {}
+        self._health_task: asyncio.Task[None] | None = None
 
     @property
     def inventory_known(self) -> bool:
@@ -93,9 +97,11 @@ class RunstenCoordinator(DataUpdateCoordinator[RunstenData]):
                 account = await self.client.account()
                 vehicles = {v["id"]: v for v in await self.client.vehicles()}
                 self._details_at = now
+                states = with_health(states, self._health)
                 data = RunstenData(account, vehicles, states, labels(vehicles))
                 self._details_changed(data)
                 self._software_changed(data)
+                self._read_health(vehicles)
                 return data
         except RunstenAuthError as err:
             raise ConfigEntryAuthFailed(
@@ -111,9 +117,45 @@ class RunstenCoordinator(DataUpdateCoordinator[RunstenData]):
                 translation_key="cannot_connect",
                 translation_placeholders={"error": str(err)},
             ) from err
-        data = RunstenData(previous.account, previous.vehicles, states, previous.labels)
+        data = RunstenData(
+            previous.account,
+            previous.vehicles,
+            with_health(states, self._health),
+            previous.labels,
+        )
         self._software_changed(data)
         return data
+
+    def _read_health(self, vehicles: Iterable[str]) -> None:
+        """Read the vehicles' health behind the states, which never wait for it."""
+        if self._health_task is not None:
+            self._health_task.cancel()
+        # Not started eagerly: the refresh that asks for it publishes its data first.
+        self._health_task = self.config_entry.async_create_background_task(
+            self.hass,
+            self._async_read_health(list(vehicles)),
+            f"{DOMAIN} health",
+            eager_start=False,
+        )
+
+    async def _async_read_health(self, vehicle_ids: list[str]) -> None:
+        """Read each vehicle's health, then tell the entities.
+
+        A failure keeps the previous one. A refused token is left to the states, which
+        ask for a new sign-in.
+        """
+
+        async def read(vehicle_id: str) -> dict[str, Any] | None:
+            try:
+                return await self.client.health(vehicle_id)
+            except RunstenError as err:
+                _LOGGER.debug("Vehicle health not read: %s", err)
+                return self._health.get(vehicle_id)
+
+        read_all = await asyncio.gather(*(read(i) for i in vehicle_ids))
+        self._health = dict(zip(vehicle_ids, read_all, strict=True))
+        self.data.states = with_health(self.data.states, self._health)
+        self.async_update_listeners()
 
     def _software_changed(self, data: RunstenData) -> None:
         """Give each device the version of its vehicle's software, where told."""
@@ -169,6 +211,13 @@ class RunstenCoordinator(DataUpdateCoordinator[RunstenData]):
             )
         else:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+
+def with_health(
+    states: dict[str, dict[str, Any]], health: dict[str, dict[str, Any] | None]
+) -> dict[str, dict[str, Any]]:
+    """Return the states, each with its vehicle's health."""
+    return {i: {**state, "health": health.get(i)} for i, state in states.items()}
 
 
 def brand(vehicle: dict[str, Any]) -> str | None:

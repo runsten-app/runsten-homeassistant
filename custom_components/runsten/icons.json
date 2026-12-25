@@ -7,6 +7,13 @@
       "target_soc": { "default": "mdi:battery-charging-80" },
       "odometer": { "default": "mdi:counter" },
       "read_at": { "default": "mdi:clock-check-outline" },
+      "charge_time_left": { "default": "mdi:timer-sand" },
+      "climate_setpoint": { "default": "mdi:thermostat" },
+      "software_update": { "default": "mdi:update" },
+      "tyre_pressure_front_left": { "default": "mdi:tire" },
+      "tyre_pressure_front_right": { "default": "mdi:tire" },
+      "tyre_pressure_rear_left": { "default": "mdi:tire" },
+      "tyre_pressure_rear_right": { "default": "mdi:tire" },
       "openings_read_at": { "default": "mdi:car-door" }
     },
     "binary_sensor": {
@@ -14,6 +21,7 @@
       "climate": { "default": "mdi:fan-off", "state": { "on": "mdi:fan" } },
       "preconditioning": { "default": "mdi:car-defrost-front" },
       "battery_heater": { "default": "mdi:heat-wave" },
+      "tyres": { "default": "mdi:tire", "state": { "on": "mdi:car-tire-alert" } },
       "credential": { "default": "mdi:key-alert" },
       "sentry": { "default": "mdi:cctv-off", "state": { "on": "mdi:cctv" } }
     },

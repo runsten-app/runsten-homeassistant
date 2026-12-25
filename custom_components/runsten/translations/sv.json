@@ -180,6 +180,42 @@
       },
       "openings_read_at": {
         "name": "Dörrar senast lästa"
+      },
+      "charging_current": {
+        "name": "Laddningsström"
+      },
+      "charging_voltage": {
+        "name": "Laddningsspänning"
+      },
+      "charge_time_left": {
+        "name": "Återstående laddningstid"
+      },
+      "climate_setpoint": {
+        "name": "Inställd kupétemperatur"
+      },
+      "software_update": {
+        "name": "Programuppdatering",
+        "state": {
+          "none": "Ingen",
+          "available": "Tillgänglig",
+          "scheduled": "Schemalagd",
+          "downloading": "Hämtas",
+          "waiting_wifi": "Väntar på wifi",
+          "installing": "Installeras",
+          "other": "Annan"
+        }
+      },
+      "tyre_pressure_front_left": {
+        "name": "Däcktryck vänster fram"
+      },
+      "tyre_pressure_front_right": {
+        "name": "Däcktryck höger fram"
+      },
+      "tyre_pressure_rear_left": {
+        "name": "Däcktryck vänster bak"
+      },
+      "tyre_pressure_rear_right": {
+        "name": "Däcktryck höger bak"
       }
     },
     "binary_sensor": {
@@ -245,11 +281,19 @@
       },
       "sentry": {
         "name": "Vaktläge"
+      },
+      "tyres": {
+        "name": "Däck"
       }
     },
     "device_tracker": {
       "location": {
         "name": "Position"
+      }
+    },
+    "update": {
+      "software": {
+        "name": "Programvara"
       }
     }
   },

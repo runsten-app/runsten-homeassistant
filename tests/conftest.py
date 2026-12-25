@@ -217,6 +217,31 @@ STATES: list[dict[str, Any]] = [
 ]
 
 
+def health(vehicle_id: str) -> dict[str, Any]:
+    """A vehicle's health: a Volvo's warnings only, a Tesla's pressures too."""
+    tesla = vehicle_id == TESLA_ID
+    wheels = ("front_left", "front_right", "rear_left", "rear_right")
+    return {
+        "vehicle_id": vehicle_id,
+        "checked_at": AT,
+        "tyres": {
+            "recommended_front_kpa": 290 if tesla else None,
+            "recommended_rear_kpa": 290 if tesla else None,
+            "wheels": [
+                {
+                    "wheel": w,
+                    "pressure_kpa": 307.5 if tesla else None,
+                    "warning": "low" if tesla and w == "rear_left" else "ok",
+                    "reported_at": AT,
+                }
+                for w in wheels
+            ],
+        },
+        "service": None,
+        "checks": [],
+    }
+
+
 def account(plan: str = "plus") -> dict[str, Any]:
     """The hosted account's offer."""
     return {
@@ -241,6 +266,8 @@ def mock_hosted(
         HOSTED + "vehicles",
         json={"items": copy.deepcopy(VEHICLES if vehicles is None else vehicles)},
     )
+    for v in VEHICLES if vehicles is None else vehicles:
+        aioclient_mock.get(f"{HOSTED}vehicles/{v['id']}/health", json=health(v["id"]))
     aioclient_mock.get(
         HOSTED + "states",
         json={"items": copy.deepcopy(STATES if states is None else states)},
@@ -284,3 +311,8 @@ async def setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+    # The vehicles' health is read behind the states.
+    task = getattr(getattr(entry, "runtime_data", None), "_health_task", None)
+    if task is not None:
+        await task
+        await hass.async_block_till_done()
