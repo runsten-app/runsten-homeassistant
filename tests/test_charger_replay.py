@@ -57,6 +57,76 @@ async def test_repeated_ramp_with_pending_energy(charger, watts):
     ]
 
 
+# Published power windows relative to 16:51:05 UTC and metered Wh. Intermediate
+# minute readings are synthetic. The final 74 Wh arrived 163 s after power fell.
+WINDOWS = [
+    (0, 214, 605),
+    (366, 581, 602),
+    (671, 1035, 1035),
+    (1235, 1448, 606),
+    (1572, 1636, 252),
+]
+
+
+@pytest.mark.parametrize(
+    "outage,duration",
+    [
+        (("power", "meter"), 2),
+        ((), 0),
+        (("meter",), 2),
+        (("power",), 2),
+        (("meter", "power"), 2),
+        (("power", "meter"), 6),
+    ],
+)
+async def test_four_pauses(charger, outage, duration):
+    total = 0
+    last = 0
+    for start, end, wh in WINDOWS:
+        for second in range(last + 60, start, 60):
+            await charger.at(second, power=0, meter=total)
+        if start == 1235:
+            for offset in (0, 0.7, 1.6, 2.3):
+                await charger.at(start + offset, power=144)
+            await charger.at(start + 5, power=10094, meter=total)
+        else:
+            await charger.at(start, power=10094, meter=total)
+        delayed = 74 if end == WINDOWS[-1][1] else 0
+        for second in range(start + 60, end, 60):
+            # The first poll after the short second pause is flat.
+            step = 0 if second == 731 else (second - start) * wh // (end - start)
+            await charger.at(second, power=10094, meter=total + min(step, wh - delayed))
+        total += wh
+        last = end
+        await charger.at(end, power=10094, meter=total - delayed)
+        if end == 1035 and outage:
+            await charger.at(end + 1, **dict.fromkeys(outage, "unavailable"))
+            await charger.at(
+                end + 1 + duration,
+                **{key: 0 if key == "power" else total for key in outage},
+            )
+        if end != 1035 or "power" not in outage:
+            await charger.at(end + 4, power=0)
+    for second in (60, 120):
+        await charger.at(last + second, power=0, meter=total - 74)
+    await charger.at(last + 163, meter=total)
+    report = await charger.finish(last + 170, total)
+    assert report["kwh"] == 3.100
+    if duration > 5:
+        assert report["coverage"] == "partial"
+        assert "periods" not in report
+        return
+    assert report["coverage"] == "complete"
+    assert report["periods"] == [
+        {
+            "started_at": charger.timestamp(start),
+            "ended_at": charger.timestamp(end),
+            "kwh": wh / 1000,
+        }
+        for start, end, wh in WINDOWS
+    ]
+
+
 @pytest.mark.parametrize("next_report", [0, 10094, "unavailable"])
 async def test_live_waits_for_next_report(charger, next_report):
     await charger.at(0, power=7200)
@@ -89,6 +159,97 @@ async def test_zero_is_not_held_for_the_next_poll(charger):
         60,
         {"sampled_at": charger.timestamp(7), "power_w": 0, "vehicle": "car"},
     )
+
+
+@pytest.mark.parametrize("sensor", ["power", "meter"])
+@pytest.mark.parametrize("duration", [2, 5, 5.001, 60, None])
+async def test_sensor_returns_or_unplug_occurs_first(charger, sensor, duration):
+    await charger.at(0, power=3600)
+    await charger.at(60, power=3600, meter=60)
+    await charger.at(61, **{sensor: "unavailable"})
+    await charger.at(62, **{sensor: "unavailable"})
+    if duration is not None:
+        await charger.at(61 + duration, **{sensor: 0 if sensor == "power" else 60})
+    report = await charger.finish(63 if duration is None else 62 + duration, 60)
+    recovered = duration is not None and duration <= 5
+    assert report["kwh"] == 0.06
+    assert report["coverage"] == (
+        "partial" if sensor == "meter" and not recovered else "complete"
+    )
+    assert ("periods" in report) == recovered
+
+
+@pytest.mark.parametrize("sensor", ["power", "meter"])
+@pytest.mark.parametrize("age", [90, 91])
+async def test_interruption_cannot_refresh_a_stale_baseline(charger, sensor, age):
+    await charger.at(0, power=3600)
+    await charger.at(60, power=3600, meter=60)
+    if sensor == "meter":
+        await charger.at(61, power=0)
+    await charger.at(60 + age - 2, **{sensor: "unavailable"})
+    await charger.at(60 + age, **{sensor: 0 if sensor == "power" else 60})
+    report = await charger.finish(60 + age + 1, 60)
+    assert report["kwh"] == 0.06
+    assert report["coverage"] == (
+        "partial" if sensor == "meter" and age > 90 else "complete"
+    )
+    assert ("periods" in report) == (age <= 90)
+
+
+@pytest.mark.parametrize("recovery", ["unknown", "broken", 0, 12])
+async def test_meter_invalid_or_reset_during_interruption(charger, recovery):
+    await charger.at(0, power=3600)
+    await charger.at(60, power=3600, meter=60)
+    await charger.at(61, meter="unavailable")
+    await charger.at(63, meter=recovery, power=0)
+    await charger.at(70, meter=72)
+    report = await charger.finish(75, 72)
+    assert report["coverage"] == "partial"
+    assert "periods" not in report
+
+
+async def test_cable_loss_discards_cycle_even_during_brief_outage(charger):
+    await charger.at(0, power=3600)
+    await charger.at(60, power=3600, meter=60)
+    await charger.at(61, power="unavailable", meter="unavailable", plug="unavailable")
+    await charger.at(63, plug="on", meter=60, power=0)
+    await charger.at(70, plug="off")
+    await charger.at(71, meter=60)
+    await charger.at(260)
+    assert not charger.sessions
+    await charger.at(270, meter=60, plug="on", power=7200)
+    await charger.at(300, power=7200, meter=120)
+    report = await charger.finish(301, 120)
+    assert report["started_at"] == charger.timestamp(270)
+    assert report["coverage"] == "complete"
+    assert report["periods"][0]["kwh"] == 0.06
+
+
+@pytest.mark.parametrize(
+    "charger",
+    [
+        {
+            "estimate_solar": True,
+            "grid_import": "sensor.bought",
+            "grid_export": "sensor.sold",
+            "period_power": None,
+            "share_power": False,
+        }
+    ],
+    indirect=True,
+)
+async def test_meter_recovery_preserves_delta_without_inventing_solar(charger):
+    await charger.at(1, grid_import=0, grid_export=0, meter=0)
+    await charger.at(30, grid_import=10, grid_export=0, meter=30)
+    await charger.at(60, meter="unavailable", grid_import=20, grid_export=0)
+    await charger.at(62, meter=62)
+    report = await charger.finish(70, 62)
+    assert report["coverage"] == "complete"
+    assert report["kwh"] == report["periods"][0]["kwh"] == 0.062
+    (interval,) = report["supply"]["intervals"]
+    assert interval["ended_at"] == charger.timestamp(30)
+    assert interval["solar_kwh"] == 0.020
+    assert not charger.live
 
 
 async def test_live_offset_with_early_and_late_polls(charger):
@@ -124,6 +285,42 @@ async def test_no_replay_after_unplug_while_waiting(charger):
     await charger.at(70, power=10000)
     await charger.at(130)
     assert len(charger.live) == 1
+
+
+@pytest.mark.parametrize("before", ["power", "meter"])
+async def test_final_increment_during_pause_recovery(charger, before):
+    await charger.at(0, power=3600)
+    await charger.at(50, meter=50)
+    await charger.at(60, power=3600)
+    await charger.at(61, meter="unavailable", power="unavailable")
+    if before == "power":
+        await charger.at(63, power=0, meter=60)
+    else:
+        await charger.at(63, meter=60, power=0)
+    report = await charger.finish(70, 60)
+    assert report["coverage"] == "complete"
+    assert report["kwh"] == 0.06
+    assert report["periods"] == [
+        {
+            "started_at": charger.timestamp(0),
+            "ended_at": charger.timestamp(60),
+            "kwh": 0.06,
+        }
+    ]
+
+
+async def test_cable_attribute_update_does_not_end_meter_outage(charger):
+    await charger.at(0, power=3600)
+    await charger.at(60, power=3600, meter=60)
+    await charger.at(61, meter="unavailable")
+    charger.hass.states.async_set(
+        charger.entry.options["plug"], "on", {"updated": True}
+    )
+    await charger.hass.async_block_till_done()
+    await charger.at(63, meter=60, power=0)
+    report = await charger.finish(70, 60)
+    assert report["coverage"] == "complete"
+    assert report["periods"][0]["kwh"] == 0.06
 
 
 @pytest.mark.parametrize(
@@ -164,6 +361,42 @@ async def test_grid_wait_cannot_reintroduce_a_live_gap(charger):
     sent, reading = charger.live[-1]
     assert sent == 280
     assert reading["supply"]["solar_w"] == 3200
+
+
+@pytest.mark.parametrize("sensor", ["power", "meter"])
+async def test_restored_values_cannot_confirm_recovery(charger, sensor):
+    await charger.at(0, power=3600)
+    await charger.at(60, power=3600, meter=60)
+    entity = charger.entry.options[sensor]
+    state = charger.hass.states.get(entity)
+    await charger.at(61, **{sensor: "unavailable"})
+    await charger.at(63)
+    charger.hass.states.async_set(
+        entity, state.state, {**state.attributes, "restored": True}
+    )
+    await charger.hass.async_block_till_done()
+    await charger.at(64, power=0, meter=60)
+    report = await charger.finish(70, 60)
+    assert report["coverage"] == ("partial" if sensor == "meter" else "complete")
+    assert report["kwh"] == 0.06
+    assert "periods" not in report
+
+
+@pytest.mark.parametrize("late", ["meter", "power"])
+async def test_simultaneous_outages_have_independent_deadlines(charger, late):
+    await charger.at(0, power=3600)
+    await charger.at(60, power=3600, meter=60)
+    await charger.at(61, meter="unavailable", power="unavailable")
+    if late == "power":
+        await charger.at(63, meter=60)
+        await charger.at(67, power=0)
+    else:
+        await charger.at(63, power=0)
+        await charger.at(67, meter=60)
+    report = await charger.finish(70, 60)
+    assert report["coverage"] == ("partial" if late == "meter" else "complete")
+    assert report["kwh"] == 0.06
+    assert "periods" not in report
 
 
 async def test_replay_records_upload_between_reports(charger):

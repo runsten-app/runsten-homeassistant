@@ -186,8 +186,17 @@ Reconnecting ends this check early. Later readings cannot revise a finished sess
 If the charger clears its session counter within five seconds before or after
 unplugging, Home Assistant keeps the last measured total and delivery periods.
 A temporary dip to a nonzero value followed by a return to the previous reading
-within 90 seconds adds no energy. Missing readings, unresolved drops and resets
-away from unplugging still mark the total partial. A restart during a session
+within 90 seconds adds no energy.
+
+While the cable stays connected, the meter or power sensor can briefly report
+`unavailable`. It must recover within five seconds of the first such report,
+with at most 90 seconds between valid readings. No missing reading is treated
+as zero. The meter still supplies all energy, and solar estimates skip the gap.
+If the meter fails to recover before unplugging or misses the deadline, the
+total is partial. If only power fails, the metered total remains available
+without the power-based breakdown. Other missing meter readings, unresolved
+drops and resets away from unplugging still mark the total partial.
+A restart during a session
 or a lost cable signal discards that uncertain session. Sharing starts at the next
 observed connection. Check totals against the charger’s independent session counter,
 including overnight and paused sessions.
