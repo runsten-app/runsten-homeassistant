@@ -437,8 +437,7 @@ async def _track(hass, entry, client, store, needs_pairing):
             at = event.time_fired
             if event.data["entity_id"] == period_power:
                 if isinstance(delivery, PowerDelivery) and not closing:
-                    report = power_sample(event.data["new_state"], at)
-                    delivery.power(at, report["power_w"] if report else None)
+                    delivery.power(at, _power_watts(event.data["new_state"], at))
                 return
             if event.data["entity_id"] in grid:
                 if solar and not closing:
@@ -619,7 +618,7 @@ async def _track(hass, entry, client, store, needs_pairing):
         await persist()
 
 
-def power_sample(state, now):
+def _power_watts(state, now):
     """Use last_reported, never last_changed or the time we read the cache."""
     if (
         state is None
@@ -633,12 +632,20 @@ def power_sample(state, now):
     ):
         return None
     try:
-        watts = float(state.state) * scale
-    except ValueError:
+        value = Decimal(state.state)
+    except InvalidOperation:
         return None
-    if not 0 <= watts <= 1_000_000:
+    if not value.is_finite() or not 0 <= value <= 1_000_000 // scale:
         return None
-    return {"sampled_at": state.last_reported.isoformat(), "power_w": watts}
+    return value * scale
+
+
+def power_sample(state, now):
+    """Convert to a JSON number only for live power reports."""
+    watts = _power_watts(state, now)
+    if watts is None:
+        return None
+    return {"sampled_at": state.last_reported.isoformat(), "power_w": float(watts)}
 
 
 def live_sample(hass, opts, now):

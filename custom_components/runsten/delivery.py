@@ -2,12 +2,12 @@
 
 from datetime import timedelta
 from decimal import Decimal
-from math import isclose
 
 MAX_GAP = timedelta(seconds=90)
 MAX_PERIODS = 512
 MAX_COUNTER_LAG = timedelta(minutes=3)
 MAX_FINAL_LAG = timedelta(minutes=20)
+MAX_RAMP = timedelta(seconds=20)
 ACTIVE_WATTS = 100
 
 
@@ -76,6 +76,7 @@ class PowerDelivery(Delivery):
         self.late_step = None
         self.first_stop = None
         self.pending_start = None
+        self.ramp_at = None
         self.watts = 0
         self.since = at
         self.pending_ws = 0
@@ -92,10 +93,20 @@ class PowerDelivery(Delivery):
         # A gap can also end on the first active report after a pause.
         if gap > MAX_GAP and self.pending_ws:
             self.pending_ws = None
+        # A single low sample after zero can precede a restart. Only the
+        # next active reading can confirm it, never another low sample.
+        if self.ramp_at is not None:
+            if watts <= ACTIVE_WATTS or at - self.ramp_at > MAX_RAMP:
+                self.pending_ws = None
+            self.ramp_at = None
         if watts <= ACTIVE_WATTS:
+            was_active = self.burst_start is not None
             self.stop(at)
             if watts and self.pending_ws:
-                self.pending_ws = None
+                if was_active:
+                    self.pending_ws = None
+                else:
+                    self.ramp_at = at
             return
 
         if self.burst_start:
@@ -113,7 +124,7 @@ class PowerDelivery(Delivery):
         start, _, energy = self.periods[-1]
         self.periods[-1] = start, at, energy
         self.since = at
-        self.watts = watts
+        self.watts = Decimal(str(watts))
 
     def _accumulate(self, at):
         # Hold the last active reading until the next report. This estimate
@@ -122,7 +133,8 @@ class PowerDelivery(Delivery):
             return
         if self.pending_start is None:
             self.pending_start = self.periods[-1][0]
-        self.pending_ws += self.watts * (at - self.since).total_seconds()
+        elapsed_us = (at - self.since) // timedelta(microseconds=1)
+        self.pending_ws += self.watts * elapsed_us / 1_000_000
 
     def stop(self, at):
         """Use the last positive report, or the stop edge for a single sample."""
@@ -138,12 +150,16 @@ class PowerDelivery(Delivery):
                 self.first_stop = at
 
     def _confirms_final_step(self, at, delta):
+        metered_ws = delta * 3_600_000
         return (
             self.pending_ws is not None
+            and self.ramp_at is None
             and self.first_stop is not None
             and at - self.first_stop <= MAX_FINAL_LAG
             and at - self.last_power <= MAX_GAP
-            and isclose(float(delta), self.pending_ws / 3_600_000, rel_tol=0.1)
+            # Keep the inclusive 10% tolerance relative to the larger reading.
+            and abs(metered_ws - self.pending_ws) * 10
+            <= max(metered_ws, self.pending_ws)
         )
 
     def _add(self, start, at, delta, unplugged):
@@ -169,6 +185,7 @@ class PowerDelivery(Delivery):
             self.late_step = at
         self.pending_ws = 0
         self.pending_start = None
+        self.ramp_at = None
         self.first_stop = None
         self.since = at
         # Flat reports cannot settle a prior burst. Combine only the periods

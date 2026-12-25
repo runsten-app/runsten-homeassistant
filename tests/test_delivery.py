@@ -187,11 +187,18 @@ async def test_schema_rejection(hass, aioclient_mock, legacy):
         assert not (await storage(hass, entry).async_load())["pending"]
 
 
-def test_period_limit_never_truncates_energy():
-    tracker = Delivery(START, 0)
+@pytest.mark.parametrize("use_power", [False, True])
+def test_period_limit_never_truncates_energy(use_power):
+    tracker = (PowerDelivery if use_power else Delivery)(START, 0)
     for i in range(513):
-        tracker.update(START + timedelta(seconds=2 * i), i)
-        tracker.update(START + timedelta(seconds=2 * i + 1), i + 1)
+        start = START + timedelta(minutes=5 * i)
+        end = start + timedelta(minutes=1)
+        tracker.update(start, i)
+        if use_power:
+            tracker.power(start, 60000)
+        tracker.update(end, i + 1)
+        if use_power:
+            tracker.power(end, 0)
         if i == 511:
             report = {"coverage": "complete", "kwh": 512}
             tracker.attach(report)
@@ -339,6 +346,7 @@ def test_meter_step_around_restart(step):
     ("delay", "idle_watts", "step_wh", "accepted"),
     [
         (1132, 0, 60, True),
+        (1200, 0, 60, True),
         (1201, 0, 60, False),
         (1132, 50, 60, False),
         (1132, None, 60, False),
@@ -352,9 +360,9 @@ def test_delayed_meter_step(delay, idle_watts, step_wh, accepted):
     last = stopped - timedelta(minutes=1)
     tracker.power(last - timedelta(minutes=1), 3700)
     tracker.update(last - timedelta(minutes=1), 0)
-    tracker.power(last, 3720)
+    tracker.power(last, 3690)
     tracker.update(last, Decimal("3.368"))
-    # The last minute at 3720 W accounts for 62 Wh. The meter confirms
+    # The last minute at 3690 W accounts for 61.5 Wh. The meter confirms
     # 60 Wh at 3:08:31, after reporting the same value throughout the pause.
     for second in range(0, delay, 60):
         at = stopped + timedelta(seconds=second)
@@ -446,3 +454,123 @@ def test_delayed_step_keeps_only_aligned_solar():
     )
     assert interval["solar_kwh"] == 0.06
     assert period["kwh"] == 0.12
+
+
+@pytest.mark.parametrize(
+    ("watts", "step_wh", "accepted"),
+    [
+        # One minute at each power reproduces the reported energy estimates.
+        (3690, 60, True),  # 61.5 Wh before the last Zaptec step
+        (2130, 34, True),  # 35.5 Wh
+        (6966, 114, True),  # 116.1 Wh
+        (3966, 65, True),  # 66.1 Wh
+        (29442, 492, True),  # 490.7 Wh
+        (5400, 100, True),  # Exactly 10% apart
+        (5399, 100, False),
+        (6000, 90, True),
+        (6001, 90, False),
+        (1000.04, "15.00075", True),
+        (1000.05, "15.00075", True),  # Exactly 90% of 60003 watt-seconds
+        (1000.06, "15.00075", False),
+        (1000.08, "18.52", True),  # The estimate is 90% of the meter
+        (1000.08, "18.520001", False),
+    ],
+)
+def test_final_step_uses_metered_energy(watts, step_wh, accepted):
+    tracker = PowerDelivery(START, 0)
+    tracker.power(START, watts)
+    for second in range(60, 301, 60):
+        at = START + timedelta(seconds=second)
+        tracker.power(at, 0)
+        tracker.update(at, 0)
+    step = Decimal(step_wh) / 1000
+    tracker.update(START + timedelta(seconds=360), step)
+    report = {"coverage": "complete", "kwh": float(step)}
+    tracker.attach(report)
+    if accepted:
+        assert report["periods"] == [
+            {
+                "started_at": START.isoformat(),
+                "ended_at": (START + timedelta(minutes=1)).isoformat(),
+                "kwh": float(step),
+            }
+        ]
+    else:
+        assert "periods" not in report
+
+
+@pytest.mark.parametrize(
+    ("low_reports", "accepted"),
+    [
+        ([(115, 23)], True),
+        ([(104, 77)], True),
+        ([(100, 100)], True),
+        ([(99, 23)], False),
+        ([(80, 23), (115, 77)], False),
+        ([(110, 23), (115, 23)], False),
+        ([(110, 23), (115, 0)], False),
+        ([(60, 23)], False),
+    ],
+)
+def test_low_power_before_restart(low_reports, accepted):
+    tracker = PowerDelivery(START, 0)
+
+    def at(seconds):
+        return START + timedelta(seconds=seconds)
+
+    # 68 Wh await confirmation when the charger ramps up again.
+    tracker.power(at(0), 4080)
+    if low_reports[0][0] > 60:
+        tracker.power(at(60), 0)
+    tracker.update(at(60), 0)
+    for second, watts in low_reports:
+        tracker.power(at(second), watts)
+    tracker.power(at(120), 3600)
+    tracker.update(at(120), 0)
+    for second in range(180, 420, 60):
+        tracker.power(at(second), 0)
+        tracker.update(at(second), 0)
+    tracker.update(at(420), Decimal("0.128"))
+    report = {"coverage": "complete", "kwh": 0.128}
+    tracker.attach(report)
+    if not accepted:
+        assert "periods" not in report
+        return
+    assert report["periods"] == [
+        {"started_at": START.isoformat(), "ended_at": at(180).isoformat(), "kwh": 0.128}
+    ]
+
+
+@pytest.mark.parametrize("event", ["meter", "unplug"])
+@pytest.mark.parametrize("age", [90, 91])
+def test_last_active_reading_age(event, age):
+    tracker = PowerDelivery(START, 0)
+    tracker.power(START, 3600)
+    end = START + timedelta(seconds=age)
+    tracker.update(START + timedelta(seconds=60), 0)
+    if event == "unplug":
+        tracker.stop(end)
+    tracker.update(end, Decimal("0.09"))
+    if event == "meter":
+        # A fresh meter alone cannot close an active period.
+        open_report = {"coverage": "complete", "kwh": 0.09}
+        tracker.attach(open_report)
+        assert "periods" not in open_report
+        tracker.power(end, 0)
+    report = {"coverage": "complete", "kwh": 0.09}
+    tracker.attach(report)
+    assert ("periods" in report) == (age == 90)
+
+
+def test_late_step_before_ramp_confirmation():
+    tracker = PowerDelivery(START, 0)
+    tracker.power(START, 3600)
+    for second in range(60, 301, 60):
+        at = START + timedelta(seconds=second)
+        tracker.power(at, 0)
+        tracker.update(at, 0)
+    tracker.power(START + timedelta(seconds=350), 23)
+    tracker.update(START + timedelta(seconds=360), Decimal("0.060"))
+    report = {"coverage": "complete", "kwh": 0.06}
+    tracker.attach(report)
+    assert "periods" not in report

@@ -925,6 +925,7 @@ async def test_live_routes(hass, aioclient_mock, hosted):
     [
         ("0", "W", 0),
         ("7.2", "kW", 7200),
+        ("1.00005", "kW", 1000.05),
         ("nan", "W", None),
         ("-10", "W", None),
         ("unavailable", "W", None),
@@ -1466,3 +1467,71 @@ async def test_live_replaced_during_token_renewal(hass, aioclient_mock, freezer)
         assert sent == [0]
         await advance_live(hass, freezer, 60)
         assert sent == [0]
+
+
+@pytest.mark.parametrize("scenario", ["regular", "missing", "gap", "restart"])
+async def test_zaptec_late_step(hass, aioclient_mock, freezer, scenario):
+    """Replay the last 60 Wh of a charge through HA's real state listeners."""
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry(**OPTS, share_periods=True, period_power="sensor.power")
+
+    def energy(wh):
+        hass.states.async_set(OPTS["meter"], str(wh), {"unit_of_measurement": "Wh"})
+
+    energy(0)
+    hass.states.async_set(OPTS["plug"], "off")
+    with (
+        patch(
+            "custom_components.runsten.charging.async_track_time_interval",
+            return_value=lambda: None,
+        ) as timer,
+        patch.object(RunstenClient, "put_session") as put,
+    ):
+        await setup(hass, entry)
+        hass.states.async_set(OPTS["plug"], "on")
+        await hass.async_block_till_done()
+        freezer.tick(1)
+        await report_power(hass, 3690)
+        freezer.tick(60)
+        await report_power(hass, 3690)
+        last_active = dt_util.utcnow()
+        energy(3368)
+        await hass.async_block_till_done()
+
+        # The last minute at 3690 W accounts for 61.5 Wh. After the stop
+        # only repeated reports can establish that power stayed at zero.
+        for minute in range(19):
+            freezer.tick(60)
+            if minute == 0 or (
+                scenario != "missing" and not (scenario == "gap" and minute == 10)
+            ):
+                await report_power(hass, 0)
+            energy(3368)
+            await hass.async_block_till_done()
+        freezer.tick(52)
+        energy(3428)
+        await hass.async_block_till_done()
+        if scenario == "restart":
+            freezer.tick(41)
+            await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done()
+        freezer.tick(1)
+        hass.states.async_set(OPTS["plug"], "off")
+        await hass.async_block_till_done()
+        freezer.tick(2)
+        energy(0)
+        await hass.async_block_till_done()
+        await timer.call_args.args[1](dt_util.utcnow() + timedelta(seconds=121))
+        if scenario == "restart":
+            put.assert_not_awaited()
+            return
+        put.assert_awaited_once()
+        report = put.call_args.args[2]
+        assert report["coverage"] == "complete"
+        assert report["kwh"] == 3.428
+        if scenario == "regular":
+            (period,) = report["periods"]
+            assert period["ended_at"] == last_active.isoformat()
+            assert period["kwh"] == 3.428
+        else:
+            assert "periods" not in report
