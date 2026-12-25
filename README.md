@@ -160,10 +160,11 @@ flat, the check covers both bursts and groups them together. The increase must
 arrive within 20 minutes of the first unresolved stop and agree with the
 estimate within 10%. Power must read zero during the pause, with reports at
 most 90 seconds apart. Some chargers report a low value just before restarting.
-After a zero reading, a single reading above 0 W and at most 100 W is allowed
-if the next reading exceeds 100 W within 20 seconds. This low reading adds no
-energy to the estimate. If the checks fail, Home Assistant sends only the
-plug-in total.
+After zero, the charger may repeat the same value above 0 W and at most 100 W.
+Power must exceed 100 W within 20 seconds of the first low reading. Repeats
+add no energy and do not extend the deadline. A different low value or a
+return to zero invalidates the estimate. If the checks fail, Home Assistant
+sends only the plug-in total.
 
 If an increase spans more than 90 seconds between reports, the baseline is stale,
 or the session would exceed 512 periods, Home Assistant sends the plug-in total

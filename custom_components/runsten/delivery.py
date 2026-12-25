@@ -76,7 +76,7 @@ class PowerDelivery(Delivery):
         self.late_step = None
         self.first_stop = None
         self.pending_start = None
-        self.ramp_at = None
+        self.ramp = None
         self.watts = 0
         self.since = at
         self.pending_ws = 0
@@ -93,12 +93,15 @@ class PowerDelivery(Delivery):
         # A gap can also end on the first active report after a pause.
         if gap > MAX_GAP and self.pending_ws:
             self.pending_ws = None
-        # A single low sample after zero can precede a restart. Only the
-        # next active reading can confirm it, never another low sample.
-        if self.ramp_at is not None:
-            if watts <= ACTIVE_WATTS or at - self.ramp_at > MAX_RAMP:
+        # HA can report the same low value several times during a restart.
+        # Only active power can confirm it, within the original window.
+        if self.ramp is not None:
+            first, low = self.ramp
+            if watts == low and at - first <= MAX_RAMP:
+                return
+            if watts <= ACTIVE_WATTS or at - first > MAX_RAMP:
                 self.pending_ws = None
-            self.ramp_at = None
+            self.ramp = None
         if watts <= ACTIVE_WATTS:
             was_active = self.burst_start is not None
             self.stop(at)
@@ -106,7 +109,7 @@ class PowerDelivery(Delivery):
                 if was_active:
                     self.pending_ws = None
                 else:
-                    self.ramp_at = at
+                    self.ramp = at, watts
             return
 
         if self.burst_start:
@@ -153,7 +156,7 @@ class PowerDelivery(Delivery):
         metered_ws = delta * 3_600_000
         return (
             self.pending_ws is not None
-            and self.ramp_at is None
+            and self.ramp is None
             and self.first_stop is not None
             and at - self.first_stop <= MAX_FINAL_LAG
             and at - self.last_power <= MAX_GAP
@@ -185,7 +188,7 @@ class PowerDelivery(Delivery):
             self.late_step = at
         self.pending_ws = 0
         self.pending_start = None
-        self.ramp_at = None
+        self.ramp = None
         self.first_stop = None
         self.since = at
         # Flat reports cannot settle a prior burst. Combine only the periods

@@ -507,7 +507,11 @@ def test_final_step_uses_metered_energy(watts, step_wh, accepted):
         ([(100, 100)], True),
         ([(99, 23)], False),
         ([(80, 23), (115, 77)], False),
-        ([(110, 23), (115, 23)], False),
+        ([(110, 23), (115, 23)], True),
+        ([(100, 77), (105, 77), (119, 77)], True),
+        ([(99, 77), (105, 77), (119, 77)], False),
+        ([(110, 23), (115, 24)], False),
+        ([(110, 23), (112, 23), (115, 0)], False),
         ([(110, 23), (115, 0)], False),
         ([(60, 23)], False),
     ],
@@ -570,6 +574,7 @@ def test_late_step_before_ramp_confirmation():
         tracker.power(at, 0)
         tracker.update(at, 0)
     tracker.power(START + timedelta(seconds=350), 23)
+    tracker.power(START + timedelta(seconds=355), 23)
     tracker.update(START + timedelta(seconds=360), Decimal("0.060"))
     report = {"coverage": "complete", "kwh": 0.06}
     tracker.attach(report)
