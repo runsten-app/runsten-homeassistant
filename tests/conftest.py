@@ -32,11 +32,13 @@ AT = "2026-11-04T08:00:00Z"
 
 
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
-    """Load the integration from custom_components."""
+def auto_enable_custom_integrations(
+    no_deprecated_ha_calls: None, enable_custom_integrations: None
+) -> None:
+    """Start log capture before enable_custom_integrations sets up hass."""
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def no_deprecated_ha_calls(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
     """Home Assistant logs custom integration deprecations instead of raising."""
     yield
