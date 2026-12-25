@@ -10,8 +10,8 @@ import pytest
 from custom_components.runsten.api import RunstenClient
 from custom_components.runsten.charging import storage
 
+from .charger import OPTS
 from .conftest import hosted_entry, mock_hosted, setup
-from .test_charging import OPTS
 
 
 @pytest.fixture

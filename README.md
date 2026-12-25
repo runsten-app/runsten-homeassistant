@@ -275,6 +275,15 @@ uv pip install -p .venv -r requirements_test.txt
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 ```
 
+Run `.venv/bin/pytest -q tests/test_charger_replay.py` to replay charger events
+without hardware or a Runsten account. The simulator in `tests/charger.py` drives
+Home Assistant state changes and repeated reports against a frozen clock. Use
+`await charger.at(60, power=7200, meter=120)` for watts and cumulative Wh at
+60 seconds from plug-in. The simulator fires live upload timers between reports.
+An empty tick such as `await charger.at(90)` advances the clock without a new
+reading. The simulated client records upload times and payloads in
+`charger.live` and `charger.sessions`.
+
 ## Licence
 
 Apache-2.0, see [LICENSE](LICENSE).

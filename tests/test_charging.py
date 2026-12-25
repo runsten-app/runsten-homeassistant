@@ -18,16 +18,8 @@ from custom_components.runsten.api import (
 from custom_components.runsten.charging import observe, sample, storage
 from custom_components.runsten.oauth import RunstenImplementation
 
+from .charger import OPTS
 from .conftest import HOSTED, URL, hosted_entry, mock_hosted, setup
-
-OPTS = dict(
-    share_sessions=True,
-    meter="sensor.meter",
-    plug="binary_sensor.plug",
-    place="d0648696-47c1-44db-a6f9-e5eeb1612873",
-    instance="garage",
-    paired=True,
-)
 
 
 def meter(value, unit="kWh"):
