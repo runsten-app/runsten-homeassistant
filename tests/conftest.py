@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import copy
 import time
 from typing import Any
@@ -33,6 +34,21 @@ AT = "2026-11-04T08:00:00Z"
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Load the integration from custom_components."""
+
+
+@pytest.fixture(autouse=True)
+def no_deprecated_ha_calls(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
+    """Home Assistant logs custom integration deprecations instead of raising."""
+    yield
+    for phase in ("setup", "call", "teardown"):
+        for record in caplog.get_records(phase):
+            if record.name != "homeassistant.helpers.frame":
+                continue
+            message = record.getMessage()
+            if f"integration '{DOMAIN}'" in message and (
+                "deprecated" in message or "will stop working" in message
+            ):
+                pytest.fail(message)
 
 
 def _reading(value: Any, checked: str = AT) -> dict[str, Any]:

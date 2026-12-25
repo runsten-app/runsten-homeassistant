@@ -19,6 +19,7 @@ from homeassistant.helpers import (
     entity_registry as er,
     issue_registry as ir,
 )
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
@@ -155,6 +156,41 @@ async def test_devices(
         assert VIN not in str(device)
 
 
+async def test_software_is_scoped_to_entry(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Another entry can register the same vehicle identifier."""
+    other = MockConfigEntry(domain="other")
+    other.add_to_hass(hass)
+    registry = dr.async_get(hass)
+    foreign = registry.async_get_or_create(
+        config_entry_id=other.entry_id,
+        identifiers={(DOMAIN, TESLA_ID)},
+        sw_version="other",
+    )
+    mock_hosted(aioclient_mock)
+    entry = hosted_entry()
+    await setup(hass, entry)
+    own = _device(hass, entry, TESLA_ID)
+    assert own.id != foreign.id
+    assert own.sw_version == "2026.38.6"
+    assert registry.async_get(foreign.id).sw_version == "other"
+
+    aioclient_mock.clear_requests()
+    mock_hosted(aioclient_mock, states=[STATES[0]])
+    await entry.runtime_data.async_refresh()
+    assert registry.async_get(own.id).sw_version is None
+    assert registry.async_get(foreign.id).sw_version == "other"
+
+    # A missing device must not redirect the update to another account.
+    registry.async_remove_device(own.id)
+    aioclient_mock.clear_requests()
+    mock_hosted(aioclient_mock)
+    await entry.runtime_data.async_refresh()
+    assert _device(hass, entry, TESLA_ID) is None
+    assert registry.async_get(foreign.id).sw_version == "other"
+
+
 def test_labels() -> None:
     """Two vehicles that read alike end with the first characters of their ID."""
     a = copy.deepcopy(VEHICLES[0])
@@ -213,8 +249,9 @@ async def test_one_request_a_minute(
     assert str(aioclient_mock.mock_calls[-1][1]).endswith("/states")
 
 
+@pytest.mark.parametrize("status", [429, 503])
 async def test_unavailable_then_back(
-    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, status: int
 ) -> None:
     """The entities are unavailable while Runsten does not answer."""
     mock_hosted(aioclient_mock)
@@ -224,11 +261,12 @@ async def test_unavailable_then_back(
 
     aioclient_mock.clear_requests()
     aioclient_mock.get(
-        "https://my.runsten.app/api/cloud/homeassistant/states", status=503
+        "https://my.runsten.app/api/cloud/homeassistant/states", status=status
     )
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert _state(hass, "sensor", VOLVO_ID, "battery_level") == STATE_UNAVAILABLE
+    assert _device(hass, entry, TESLA_ID).sw_version == "2026.38.6"
 
     aioclient_mock.clear_requests()
     mock_hosted(aioclient_mock)

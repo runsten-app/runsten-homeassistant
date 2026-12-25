@@ -118,8 +118,17 @@ class RunstenCoordinator(DataUpdateCoordinator[RunstenData]):
     def _software_changed(self, data: RunstenData) -> None:
         """Give each device the version of its vehicle's software, where told."""
         registry = dr.async_get(self.hass)
+        # Identifiers are unique only within a config entry.
+        devices = {
+            identifier: device
+            for device in dr.async_entries_for_config_entry(
+                registry, self.config_entry.entry_id
+            )
+            for domain, identifier in device.identifiers
+            if domain == DOMAIN
+        }
         for vehicle_id in data.vehicles:
-            device = registry.async_get_device(identifiers={(DOMAIN, vehicle_id)})
+            device = devices.get(vehicle_id)
             software = (data.states.get(vehicle_id) or {}).get("software") or {}
             version = software.get("value")
             if device is not None and device.sw_version != version:
