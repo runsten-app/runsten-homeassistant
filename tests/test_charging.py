@@ -257,9 +257,12 @@ async def test_closing_meter(hass, aioclient_mock, final, coverage, kwh):
         assert report["coverage"] == coverage and report["kwh"] == kwh
 
 
-async def test_lost_cable_during_closing_discards_checkpoint(hass, aioclient_mock):
+@pytest.mark.parametrize("session_meter", [False, True])
+async def test_lost_cable_during_closing_discards_checkpoint(
+    hass, aioclient_mock, session_meter
+):
     mock_hosted(aioclient_mock)
-    entry = hosted_entry(**OPTS)
+    entry = hosted_entry(**OPTS, session_meter=session_meter)
     hass.states.async_set(OPTS["plug"], "off")
     hass.states.async_set(OPTS["meter"], "100", {"unit_of_measurement": "kWh"})
     await setup(hass, entry)

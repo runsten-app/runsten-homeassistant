@@ -345,6 +345,10 @@ async def _track(hass, entry, client, store, needs_pairing):
     )
 
     def estimate(at, event=None):
+        # Neither charger nor grid updates can establish a solar baseline
+        # until both the cable and the session counter confirm continuity.
+        if cable_gap is not None:
+            return
         # A low outlier must never become the baseline for solar energy
         # when the counter returns to its previous value.
         if "dip_at" in data["active"] or "zero_at" in data["active"]:
@@ -496,7 +500,7 @@ async def _track(hass, entry, client, store, needs_pairing):
                     delivery.power(at, _power_watts(state, at))
                 return
             if entity in grid:
-                if solar and not closing and cable_gap is None:
+                if solar and not closing:
                     estimate(at, event)
                 return
             cable = entity == opts["plug"]
@@ -553,6 +557,7 @@ async def _track(hass, entry, client, store, needs_pairing):
             if (
                 cable
                 and active
+                and not was_closing
                 and opts.get("session_meter")
                 and state
                 and state.state == STATE_UNAVAILABLE

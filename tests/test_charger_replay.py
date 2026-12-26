@@ -551,3 +551,45 @@ async def test_replay_records_upload_between_reports(charger):
     assert trace["duration"] == 85
     assert trace["events"][-1] == (85, "power", 0)
     assert trace["kwh"] is None
+
+
+@pytest.mark.parametrize("charger", [{"session_meter": True}], indirect=True)
+async def test_cable_gap_cannot_reopen_an_unplugged_cycle(charger):
+    await charger.at(0, power=3600)
+    await charger.at(60, meter=60, power=0)
+    await charger.at(61, plug="off")
+    await charger.at(62, plug="unavailable")
+    await charger.at(63, meter=60)
+    await charger.at(64, plug="on")
+    await charger.at(65, meter=0, power=3600)
+    await charger.at(75, meter=10, power=0)
+    await charger.unplug(76, 10)
+    assert not charger.sessions
+
+
+@pytest.mark.parametrize(
+    "charger",
+    [
+        dict(
+            session_meter=True,
+            estimate_solar=True,
+            grid_import="sensor.bought",
+            grid_export="sensor.sold",
+            share_periods=False,
+        )
+    ],
+    indirect=True,
+)
+async def test_cable_gap_does_not_bridge_missing_grid_reading(charger):
+    await charger.at(1, grid_import=0, grid_export=0, meter=0)
+    await charger.at(30, grid_import=10, grid_export=0, meter=30)
+    await charger.at(31, plug="unavailable")
+    await charger.at(32, meter=32)
+    await charger.at(33, grid_import="unavailable")
+    await charger.at(34, grid_import=11, grid_export=0, meter=34)
+    await charger.at(35, plug="on")
+    report = await charger.finish(40, 34)
+    assert report["coverage"] == "complete"
+    assert report["kwh"] == 0.034
+    (interval,) = report["supply"]["intervals"]
+    assert interval["ended_at"] == charger.timestamp(30)
