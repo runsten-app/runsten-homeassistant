@@ -203,7 +203,15 @@ can still provide the session's solar estimate. If the sensor misses the
 deadline or is still unavailable at unplug, the metered total remains
 available without the power-based breakdown.
 
-A restart during a session or a lost cable signal discards that uncertain
+Enable **Meter resets at every plug-in** only if the selected energy counter
+starts from zero on every connection. Leave it off for a lifetime meter.
+With this option on, a cable sensor reporting `unavailable` has up to five
+seconds to return to connected. Within that same window the meter must
+report a fresh value at least as high as its previous positive reading.
+The two reports can arrive in either order. The 90-second meter limit still
+applies. A reset hidden entirely between polls cannot be detected.
+
+A restart or an unconfirmed cable interruption discards the uncertain
 session. Sharing starts at the next observed connection. Check totals against
 the charger’s independent session counter, including overnight and paused
 sessions.
@@ -332,6 +340,11 @@ Click the chart or step between events to compare charger power with the
 last live upload and its age. The dots mark uploads to the mock client.
 The final periods come from the completed session payload. The Zaptec replay
 reconstructs the published windows with simulated intermediate readings.
+Compare the [reported outage](https://github.com/runsten-app/runsten/issues/719#issuecomment-8088367125)
+with recovery enabled or disabled, the cable held on or the cable restored last. Step through the third pause to see
+the millisecond order of the reports. The initial counter is synthetic so
+the meter reads 9.69 kWh at recovery. A discarded session has no final upload,
+even when live power was sent.
 
 ## Licence
 

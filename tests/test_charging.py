@@ -164,6 +164,7 @@ async def test_opt_in_and_disable(hass, aioclient_mock):
     flow = await options.async_init(entry.entry_id)
     values = {k: v for k, v in OPTS.items() if k not in ("instance", "place", "paired")}
     values["pairing"] = OPTS["place"] + "." + OPTS["place"] + "." + "a" * 64
+    values["session_meter"] = True
     values["track_location"] = False
     invalid = await options.async_configure(
         flow["flow_id"], {**values, "pairing": "bad"}
@@ -171,6 +172,7 @@ async def test_opt_in_and_disable(hass, aioclient_mock):
     assert invalid["errors"]["pairing"] == "destination"
     await options.async_configure(flow["flow_id"], values)
     await hass.async_block_till_done()
+    assert entry.options["session_meter"]
     assert entry.options["instance"]
     (flow,) = hass.config_entries.flow.async_progress_by_handler("runsten")
     assert flow["step_id"] == "reauth_charging"
@@ -255,9 +257,12 @@ async def test_closing_meter(hass, aioclient_mock, final, coverage, kwh):
         assert report["coverage"] == coverage and report["kwh"] == kwh
 
 
-async def test_lost_cable_during_closing_discards_checkpoint(hass, aioclient_mock):
+@pytest.mark.parametrize("session_meter", [False, True])
+async def test_lost_cable_during_closing_discards_checkpoint(
+    hass, aioclient_mock, session_meter
+):
     mock_hosted(aioclient_mock)
-    entry = hosted_entry(**OPTS)
+    entry = hosted_entry(**OPTS, session_meter=session_meter)
     hass.states.async_set(OPTS["plug"], "off")
     hass.states.async_set(OPTS["meter"], "100", {"unit_of_measurement": "kWh"})
     await setup(hass, entry)

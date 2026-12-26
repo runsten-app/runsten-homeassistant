@@ -103,6 +103,7 @@
           "share_periods": "Partager les périodes de recharge",
           "period_power": "Capteur de puissance pour les périodes de recharge (facultatif)",
           "meter": "Compteur d’énergie cumulée de cette borne",
+          "session_meter": "Le compteur repart à zéro à chaque branchement",
           "plug": "Câble branché",
           "pairing": "Code d’association",
           "estimate_solar": "Estimer localement la part solaire",
@@ -118,6 +119,7 @@
         "data_description": {
           "track_location": "Un suivi d'appareil par véhicule, à sa dernière position connue. Désactivé, les suivis sont supprimés.",
           "share_sessions": "Après débranchement, transmettre à Runsten le début, la fin et l’énergie, sans historique du foyer. Désactiver pour arrêter et supprimer les envois en attente.",
+          "session_meter": "Tolérer jusqu’à cinq secondes d’indisponibilité du capteur de câble. Laisser désactivé pour un compteur qui cumule plusieurs sessions.",
           "share_periods": "Pour chaque recharge terminée, envoyer le début, la fin et les kWh de chaque période de recharge. Les pauses deviennent visibles.",
           "period_power": "Si le compteur transmet souvent la même valeur, utilisez la puissance de la borne pour dater les périodes localement, sans partage en direct ni choix de véhicule.",
           "pairing": "Utilise HTTPS pour la connexion à Runsten afin de partager les sessions de recharge. Crée un nouveau code dans Installations de recharge dans les réglages de Runsten et colle-le dans les options de l’intégration.",

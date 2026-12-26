@@ -103,6 +103,7 @@
           "share_periods": "Share charging periods",
           "period_power": "Power sensor for charging periods (optional)",
           "meter": "Cumulative energy meter for this charger",
+          "session_meter": "Meter resets at every plug-in",
           "plug": "Cable connected",
           "pairing": "Pairing code",
           "estimate_solar": "Estimate solar charging locally",
@@ -118,6 +119,7 @@
         "data_description": {
           "track_location": "A device tracker for each vehicle, at its latest known position. Turned off, the trackers are removed.",
           "share_sessions": "Send start, end and energy to Runsten after unplugging. No household history. Turn off to stop sharing and discard pending sessions.",
+          "session_meter": "Allow up to five seconds of cable sensor unavailability. Leave off for a lifetime energy meter.",
           "share_periods": "With completed sessions, send the start, end and kWh of each period of energy delivery. This reveals charging pauses.",
           "period_power": "If the meter reports frequently but its value changes slowly, select the charger’s power sensor to time periods locally. No live sharing or vehicle selection required.",
           "pairing": "Use HTTPS for the Runsten connection to share charging sessions. Create a new code in Charger installations in Runsten settings and paste it in the integration options.",

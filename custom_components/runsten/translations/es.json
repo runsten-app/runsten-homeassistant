@@ -103,6 +103,7 @@
           "share_periods": "Compartir los períodos de carga",
           "period_power": "Sensor de potencia para los períodos de carga (opcional)",
           "meter": "Contador acumulado del cargador",
+          "session_meter": "El contador se pone a cero en cada conexión",
           "plug": "Cable conectado",
           "pairing": "Código de vinculación",
           "estimate_solar": "Estimar la parte solar localmente",
@@ -118,6 +119,7 @@
         "data_description": {
           "track_location": "Un rastreador de dispositivo por vehículo, en su última posición conocida. Si se desactiva, los rastreadores se eliminan.",
           "share_sessions": "Al desconectar, enviar inicio, fin y energía a Runsten sin historial del hogar. Desactivar para detener y borrar los envíos pendientes.",
+          "session_meter": "Permite hasta cinco segundos sin señal del sensor del cable. Déjelo desactivado si el contador acumula varias sesiones.",
           "share_periods": "En las sesiones finalizadas, enviar el inicio, el fin y los kWh de cada período de carga. Así se muestran las pausas.",
           "period_power": "Si el contador envía a menudo el mismo valor, usa la potencia del cargador para detectar los períodos localmente. No hace falta compartir en directo ni elegir vehículo.",
           "pairing": "Usa HTTPS para conectarte a Runsten y compartir sesiones de carga. Crea un código en Instalaciones de carga en los ajustes de Runsten y pégalo en las opciones de la integración.",

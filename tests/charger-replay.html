@@ -154,7 +154,7 @@
       }
       time {
         font: 600 13px var(--font-mono, monospace);
-        min-width: 10ch;
+        min-width: 13ch;
         text-align: right;
       }
       #speed {
@@ -319,7 +319,7 @@
         <input
           type="range"
           min="0"
-          step="0.1"
+          step="0.001"
           id="position"
           aria-label="Heure de simulation en UTC"
         />
@@ -354,7 +354,7 @@
           "Zaptec · Quatre pauses",
           "Coupure des capteurs",
           "3ᵉ pause",
-          "Session reconstituée à partir des cinq périodes publiées. Les relevés intermédiaires sont simulés.",
+          "Cinq périodes reconstituées. Les horaires de la coupure des trois capteurs et le compteur à la reprise proviennent du relevé publié. Les valeurs intermédiaires sont simulées.",
         ],
         offset: [
           "Puissance en direct",
@@ -432,7 +432,7 @@
         update(position);
       }
       function update(t) {
-        position = Math.min(run.duration, Math.max(0, Math.round(t * 10) / 10));
+        position = Math.min(run.duration, Math.max(0, Math.round(t * 1000) / 1000));
         $("position").value = position;
         $("cursor").setAttribute(
           "transform",
@@ -440,7 +440,7 @@
         );
         const when =
           clock(position) +
-          (position % 1 ? "," + (Math.round(position * 10) % 10) : "");
+          (position % 1 ? "," + position.toFixed(3).split(".")[1] : "");
         $("clock").textContent = when;
         $("prev").disabled = position === 0;
         $("next").disabled = position === run.duration;
@@ -451,7 +451,7 @@
           wh = latest("meter");
         const sent = run.uploads.findLast((u) => u[0] <= position);
         const age = sent ? Math.floor(position - sent[1]) : null;
-        const missing = ["power", "meter"].filter(
+        const missing = ["plug", "power", "meter"].filter(
           (s) => latest(s) === "unavailable",
         );
         const repeats = events.filter(
@@ -465,7 +465,7 @@
               : "En pause";
         if (latest("plug") === "off") state = "Câble débranché";
         else if (missing.length)
-          state = "Indisponible · " + missing.map((s) => names[s]).join(" et ");
+          state = "Indisponible · " + missing.map((s) => names[s]).join(", ");
         else if (run.scenario === "ramp" && watts > 0 && watts <= 100)
           state += " · relevé " + repeats + " sur 4";
         if ($("reading").textContent !== state)
@@ -515,7 +515,7 @@
       function selectTrace() {
         stop();
         run = traces[Number($("variant").value)];
-        $("speed").value = run.scenario === "ramp" ? 1 : 30;
+        $("speed").value = run.scenario === "offset" ? 30 : 1;
         events = run.events.filter((e) => e[0] <= run.duration);
         times = [
           ...new Set([
@@ -557,6 +557,10 @@
                 run.periods.length +
                 (run.periods.length === 1 ? " période" : " périodes")
               : "Session partielle · détail indisponible";
+        if (run.scenario === "pauses" && run.kwh === null) {
+          $("total").textContent = "Bilan final · session écartée";
+          $("status").textContent = "Aucun bilan envoyé après la perte du signal du câble";
+        }
         $("note").textContent = modes[run.scenario][3] + " Horaires UTC.";
         draw();
       }
@@ -565,12 +569,19 @@
         $("parameter").textContent = modes[mode][1];
         $("focus").textContent = modes[mode][2];
         $("variant").replaceChildren();
-        traces.forEach(({ scenario, variant }, i) => {
+        traces.forEach(({ scenario, variant, session_meter }, i) => {
           if (scenario !== mode) return;
           let label = variant;
           if (mode === "pauses") {
             const [seconds, ...sensors] = variant;
-            label = seconds
+            if (!session_meter) label = "2 s · même coupure · option désactivée";
+            else if (sensors.includes("plug"))
+              label = sensors[0] === "plug"
+                ? "2 s · trois capteurs · câble en premier · option activée"
+                : "2 s · trois capteurs · câble rétabli en dernier (simulé)";
+            else if (seconds === 2 && sensors.join() === "power,meter")
+              label = "2 s · même coupure · câble maintenu connecté";
+            else label = seconds
               ? seconds + " s · " + sensors.map((s) => names[s]).join(" puis ")
               : "Sans coupure";
           }
@@ -605,7 +616,7 @@
           elapsed +=
             (Math.max(0, time - previous) * Number($("speed").value)) / 1000;
           previous = time;
-          if (Math.round(elapsed * 10) !== Math.round(position * 10))
+          if (elapsed >= run.duration || elapsed - position >= 0.1)
             update(elapsed);
           if (position === run.duration) stop();
           else frame = requestAnimationFrame(tick);
