@@ -116,16 +116,19 @@ class Charger:
             ],
         }
 
-    async def finish(self, second, wh):
+    async def unplug(self, second, wh):
         await self.at(second, plug="off")
         await self.at(second + 1, meter=wh)
         await self.at(second + 181)
+
+    async def finish(self, second, wh):
+        await self.unplug(second, wh)
         (session,) = self.sessions
         return session
 
 
 @asynccontextmanager
-async def simulate(hass, aioclient_mock, freezer, **options):
+async def simulate(hass, aioclient_mock, freezer, *, initial_wh=0, **options):
     freezer.move_to("2026-12-25 16:51:05+00:00")
     mock_hosted(aioclient_mock)
     charger = Charger(hass, freezer, **options)
@@ -137,7 +140,7 @@ async def simulate(hass, aioclient_mock, freezer, **options):
         patch.object(RunstenClient, "put_power", charger.put_power),
         patch.object(RunstenClient, "put_session", charger.put_session),
     ):
-        await charger.at(0, plug="off", meter=0)
+        await charger.at(0, plug="off", meter=initial_wh)
         await setup(hass, charger.entry)
         await charger.at(0, plug="on")
         yield charger

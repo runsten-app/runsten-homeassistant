@@ -164,6 +164,7 @@ async def test_opt_in_and_disable(hass, aioclient_mock):
     flow = await options.async_init(entry.entry_id)
     values = {k: v for k, v in OPTS.items() if k not in ("instance", "place", "paired")}
     values["pairing"] = OPTS["place"] + "." + OPTS["place"] + "." + "a" * 64
+    values["session_meter"] = True
     values["track_location"] = False
     invalid = await options.async_configure(
         flow["flow_id"], {**values, "pairing": "bad"}
@@ -171,6 +172,7 @@ async def test_opt_in_and_disable(hass, aioclient_mock):
     assert invalid["errors"]["pairing"] == "destination"
     await options.async_configure(flow["flow_id"], values)
     await hass.async_block_till_done()
+    assert entry.options["session_meter"]
     assert entry.options["instance"]
     (flow,) = hass.config_entries.flow.async_progress_by_handler("runsten")
     assert flow["step_id"] == "reauth_charging"

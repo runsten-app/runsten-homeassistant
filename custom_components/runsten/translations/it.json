@@ -103,6 +103,7 @@
           "share_periods": "Condividi i periodi di ricarica",
           "period_power": "Sensore di potenza per i periodi di ricarica (facoltativo)",
           "meter": "Contatore cumulativo della colonnina",
+          "session_meter": "Il contatore si azzera a ogni collegamento",
           "plug": "Cavo collegato",
           "pairing": "Codice di associazione",
           "estimate_solar": "Stima localmente la quota solare",
@@ -118,6 +119,7 @@
         "data_description": {
           "track_location": "Un device tracker per ogni veicolo, all’ultima posizione nota. Se disattivato, i tracker vengono rimossi.",
           "share_sessions": "Dopo lo scollegamento invia inizio, fine ed energia a Runsten senza cronologia domestica. Disattiva per interrompere ed eliminare gli invii in attesa.",
+          "session_meter": "Consente fino a cinque secondi di indisponibilità del sensore del cavo. Lasciare disattivato per un contatore che somma più sessioni.",
           "share_periods": "Per ogni sessione conclusa, invia inizio, fine e kWh di ciascun periodo di ricarica. Le pause diventano visibili.",
           "period_power": "Se il contatore invia spesso lo stesso valore, usa la potenza della colonnina per rilevare i periodi in locale. Non serve condividere dati in tempo reale o scegliere un veicolo.",
           "pairing": "Usa HTTPS per la connessione a Runsten per condividere le sessioni di ricarica. Crea un codice in Impianti di ricarica nelle impostazioni di Runsten e incollalo nelle opzioni dell’integrazione.",

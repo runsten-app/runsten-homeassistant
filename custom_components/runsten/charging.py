@@ -55,6 +55,32 @@ def sample(state):
     return value * scale, Decimal(1).scaleb(value.as_tuple().exponent) * scale
 
 
+class _CableGap:
+    """Wait for both an on signal and a fresh session counter, in either order."""
+
+    def __init__(self, at, meter_deadline):
+        self.started = at
+        self.deadline = min(at + SENSOR_GRACE, meter_deadline)
+        self.confirmed = False
+
+    def accepts(self, at, cable, state, last):
+        if (
+            at > self.deadline
+            or not state
+            or state.attributes.get("restored")
+            or not self.started <= state.last_reported <= at
+        ):
+            return False
+        if state.state == STATE_UNAVAILABLE:
+            self.confirmed = False
+            return True
+        if cable:
+            return state.state == "on"
+        reading = sample(state)
+        self.confirmed = bool(reading and reading[0] >= Decimal(last))
+        return self.confirmed
+
+
 def observe(data, plugged, reading, at):
     """Keep only an aggregate, never a sequence of household readings."""
     active = data.get("active")
@@ -276,6 +302,7 @@ def session_options(opts):
         opts.get(CONF_TRACK_LOCATION, DEFAULT_TRACK_LOCATION),
         bool(opts.get("share_sessions")),
         bool(opts.get("share_periods")),
+        bool(opts.get("session_meter")),
         opts.get("period_power") if opts.get("share_periods") else None,
         bool(opts.get("estimate_solar")),
         *(
@@ -388,11 +415,11 @@ async def _track(hass, entry, client, store, needs_pairing):
 
     closing = None
     outages = {}
+    cable_gap = None
 
     def interrupted(entity, state, at, previous):
         # Wait only for explicit unavailability between two valid reports.
-        # Repeated outages cannot extend either deadline. A missing cable
-        # still discards the entire cycle, even if it returns immediately.
+        # Repeated outages cannot extend either deadline.
         unavailable = state is not None and state.state == STATE_UNAVAILABLE
         if unavailable and previous is not None:
             outages.setdefault(entity, min(at + SENSOR_GRACE, previous + MAX_GAP))
@@ -453,6 +480,7 @@ async def _track(hass, entry, client, store, needs_pairing):
 
     async def changed(event):
         nonlocal plug, meter, closing, solar, delivery
+        nonlocal cable_gap
         async with lock:
             if stopped or not current():
                 return
@@ -468,7 +496,7 @@ async def _track(hass, entry, client, store, needs_pairing):
                     delivery.power(at, _power_watts(state, at))
                 return
             if entity in grid:
-                if solar and not closing:
+                if solar and not closing and cable_gap is None:
                     estimate(at, event)
                 return
             cable = entity == opts["plug"]
@@ -515,22 +543,63 @@ async def _track(hass, entry, client, store, needs_pairing):
             active = data.get("active")
             if cable:
                 plug = state
-                # A cable attribute change cannot confirm a missing counter.
-                if plug and plug.state == "on" and opts["meter"] in outages:
-                    return
             else:
                 previous = meter
                 meter = state
-                if active and "last" in active:
-                    prior = (
-                        previous.last_reported
-                        if previous and not previous.attributes.get("restored")
-                        else None
+
+            # Only a counter that resets at every plug-in can corroborate
+            # continuity. Keep meter events in order while the cable is
+            # missing, but never finalize a provisional cycle.
+            if (
+                cable
+                and active
+                and opts.get("session_meter")
+                and state
+                and state.state == STATE_UNAVAILABLE
+                and cable_gap is None
+                and Decimal(active.get("last", "0")) > 0
+                and "zero_at" not in active
+                and "dip_at" not in active
+                and meter
+                and not meter.attributes.get("restored")
+            ):
+                cable_gap = _CableGap(
+                    at, outages.get(opts["meter"], meter.last_reported + MAX_GAP)
+                )
+                if solar:
+                    solar.previous = None
+
+            if cable_gap is not None:
+                if not cable_gap.accepts(at, cable, state, active["last"]):
+                    cable_gap = None
+                    outages.clear()
+                    solar = delivery = None
+                    data.pop("active")
+                    data["ready"] = bool(
+                        plug
+                        and plug.state == "off"
+                        and not plug.attributes.get("restored")
                     )
-                    if interrupted(entity, meter, at, prior):
-                        if solar:
-                            solar.previous = None
-                        return
+                    return
+                if plug.state == "on" and cable_gap.confirmed:
+                    cable_gap = None
+                if cable:
+                    return
+
+            if cable:
+                # A cable attribute change cannot confirm a missing counter.
+                if plug and plug.state == "on" and opts["meter"] in outages:
+                    return
+            elif active and "last" in active:
+                prior = (
+                    previous.last_reported
+                    if previous and not previous.attributes.get("restored")
+                    else None
+                )
+                if interrupted(entity, meter, at, prior):
+                    if solar:
+                        solar.previous = None
+                    return
             if plug and plug.state == "off" and active:
                 if opts["meter"] in outages:
                     active["partial"] = True
@@ -546,7 +615,10 @@ async def _track(hass, entry, client, store, needs_pairing):
                 starting = not active
                 reading = sample(meter)
                 accepted = observe(
-                    data, plug.state if plug else None, reading, at.isoformat()
+                    data,
+                    "on" if cable_gap else getattr(plug, "state", None),
+                    reading,
+                    at.isoformat(),
                 )
                 if not data.get("active"):
                     outages.clear()

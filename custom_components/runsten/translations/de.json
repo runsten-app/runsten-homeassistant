@@ -103,6 +103,7 @@
           "share_periods": "Ladephasen teilen",
           "period_power": "Leistungssensor für Ladephasen (optional)",
           "meter": "Energiezähler dieser Ladestation",
+          "session_meter": "Zähler wird bei jedem Anschließen zurückgesetzt",
           "plug": "Kabel angeschlossen",
           "pairing": "Kopplungscode",
           "estimate_solar": "Solaranteil lokal schätzen",
@@ -118,6 +119,7 @@
         "data_description": {
           "track_location": "Ein Device-Tracker für jedes Fahrzeug, an seiner letzten bekannten Position. Ausgeschaltet werden die Tracker entfernt.",
           "share_sessions": "Nach dem Abstecken Beginn, Ende und Energie an Runsten senden, ohne Haushaltsverlauf. Ausschalten beendet die Übertragung und löscht ausstehende Daten.",
+          "session_meter": "Bis zu fünf Sekunden Ausfall des Kabelsensors zulassen. Bei einem fortlaufenden Gesamtzähler deaktiviert lassen.",
           "share_periods": "Bei abgeschlossenen Ladevorgängen Beginn, Ende und kWh jeder Ladephase senden. Dadurch werden Ladepausen sichtbar.",
           "period_power": "Wenn der Zähler häufig denselben Wert meldet, die Ladephasen lokal über die Ladeleistung bestimmen. Keine Live-Freigabe oder Fahrzeugauswahl erforderlich.",
           "pairing": "Verbinde dich über HTTPS mit Runsten, um Ladevorgänge zu teilen. Erstelle unter Ladeinstallationen in den Runsten-Einstellungen einen neuen Code und füge ihn in die Integrationsoptionen ein.",

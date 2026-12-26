@@ -103,6 +103,7 @@
           "share_periods": "Dela laddningsperioder",
           "period_power": "Effektsensor för laddningsperioder (valfritt)",
           "meter": "Laddarens ackumulerade energimätare",
+          "session_meter": "Mätaren nollställs vid varje anslutning",
           "plug": "Kabel ansluten",
           "pairing": "Parkopplingskod",
           "estimate_solar": "Beräkna solandelen lokalt",
@@ -118,6 +119,7 @@
         "data_description": {
           "track_location": "En enhetsspårare per fordon, på dess senast kända position. Avstängt tas spårarna bort.",
           "share_sessions": "Skicka start, slut och energi till Runsten efter urkoppling utan hushållets historik. Stäng av för att sluta och radera väntande laddningar.",
+          "session_meter": "Tillåt att kabelsensorn är otillgänglig i upp till fem sekunder. Låt alternativet vara avstängt om mätaren summerar flera laddningar.",
           "share_periods": "Skicka start, slut och kWh för varje laddningsperiod i avslutade sessioner. Då syns även laddningspauserna.",
           "period_power": "Om energimätaren ofta rapporterar samma värde kan laddarens effekt användas för att tidsbestämma perioderna lokalt. Du behöver inte dela realtidsdata eller välja bil.",
           "pairing": "Anslut till Runsten via HTTPS för att dela laddsessioner. Skapa en ny kod under Laddinstallationer i Runstens inställningar och klistra in den i integrationsalternativen.",

@@ -420,6 +420,7 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
             vol.Optional("meter"): EntitySelector(
                 EntitySelectorConfig(domain="sensor", device_class="energy")
             ),
+            vol.Optional("session_meter"): bool,
             vol.Optional("plug"): EntitySelector(
                 EntitySelectorConfig(domain="binary_sensor")
             ),
@@ -462,6 +463,7 @@ class RunstenOptionsFlow(OptionsFlowWithReload):
                 user_input.pop("share_periods", None)
                 user_input.pop("estimate_solar", None)
                 user_input.pop("meter", None)
+                user_input.pop("session_meter", None)
             if not user_input.get("share_periods"):
                 user_input.pop("period_power", None)
             if user_input.get("estimate_solar"):

@@ -87,19 +87,32 @@ WINDOWS = [
 ]
 
 
+# Shift the synthetic meter baseline to reproduce the reported 9.69 kWh
+# at the third pause without changing the energy of any window.
+BASELINE_WH = 9690 - sum(wh for _, _, wh in WINDOWS[:3])
+
+
+SESSION_METER = {"initial_wh": BASELINE_WH, "session_meter": True}
+
+
 @pytest.mark.parametrize(
-    "outage,duration",
+    "charger,outage,duration",
     [
-        (("power", "meter"), 2),
-        ((), 0),
-        (("meter",), 2),
-        (("power",), 2),
-        (("meter", "power"), 2),
-        (("power", "meter"), 6),
+        (SESSION_METER, ("plug", "power", "meter"), 2),
+        ({"initial_wh": BASELINE_WH}, ("plug", "power", "meter"), 2),
+        (SESSION_METER, ("power", "meter"), 2),
+        (SESSION_METER, ("power", "meter", "plug"), 2),
+        (SESSION_METER, (), 0),
+        (SESSION_METER, ("meter",), 2),
+        (SESSION_METER, ("power",), 2),
+        (SESSION_METER, ("meter", "power"), 2),
+        (SESSION_METER, ("power", "meter"), 6),
     ],
+    indirect=["charger"],
 )
 async def test_four_pauses(charger, outage, duration, replays):
-    total = 0
+    session_meter = charger.entry.options.get("session_meter", False)
+    total = BASELINE_WH
     last = 0
     for start, end, wh in WINDOWS:
         for second in range(last + 60, start, 60):
@@ -118,7 +131,24 @@ async def test_four_pauses(charger, outage, duration, replays):
         total += wh
         last = end
         await charger.at(end, power=10094, meter=total - delayed)
-        if end == 1035 and outage:
+        if (
+            end == 1035
+            and duration == 2
+            and ("plug" in outage or outage == ("power", "meter"))
+        ):
+            # Replay the published UTC timestamps, plus controls with a
+            # continuous cable or a cable returning after the counter.
+            assert total == 9690
+            if "plug" in outage:
+                await charger.at(1036.988, plug="unavailable")
+            await charger.at(1036.990, power="unavailable")
+            await charger.at(1036.991, meter="unavailable")
+            if outage[0] == "plug":
+                await charger.at(1038.993, plug="on")
+            await charger.at(1038.995, power=0, meter=total)
+            if outage[-1] == "plug":
+                await charger.at(1038.997, plug="on")
+        elif end == 1035 and outage:
             await charger.at(end + 1, **dict.fromkeys(outage, "unavailable"))
             await charger.at(
                 end + 1 + duration,
@@ -129,8 +159,17 @@ async def test_four_pauses(charger, outage, duration, replays):
     for second in (60, 120):
         await charger.at(last + second, power=0, meter=total - 74)
     await charger.at(last + 163, meter=total)
-    report = await charger.finish(last + 170, total)
-    replays.append(charger.trace("pauses", [duration, *outage], 1036))
+    await charger.unplug(last + 170, total)
+    focus = 1036.991 if outage else 1036
+    trace = charger.trace("pauses", [duration, *outage], focus)
+    # End both timelines at unplug, excluding the mock upload wait.
+    trace["duration"] = last + 170
+    trace["session_meter"] = session_meter
+    replays.append(trace)
+    if not session_meter:
+        assert not charger.sessions
+        return
+    (report,) = charger.sessions
     assert report["kwh"] == 3.100
     if duration > 5:
         assert report["coverage"] == "partial"
@@ -226,6 +265,67 @@ async def test_meter_invalid_or_reset_during_interruption(charger, recovery):
     report = await charger.finish(75, 72)
     assert report["coverage"] == "partial"
     assert "periods" not in report
+
+
+@pytest.mark.parametrize("charger", [{"session_meter": True}], indirect=True)
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "reset",
+        "drop",
+        "late_meter",
+        "late_plug",
+        "missing",
+        "restored",
+        "off",
+        "unknown",
+        "stale",
+        "repeated",
+        "zero_baseline",
+    ],
+)
+async def test_ambiguous_cable_gap_discards_session(charger, failure):
+    await charger.at(0, power=3600)
+    await charger.at(60, power=3600, meter=0 if failure == "zero_baseline" else 60)
+    start = 151 if failure == "stale" else 61
+    await charger.at(start, plug="unavailable")
+    if failure == "repeated":
+        await charger.at(start + 1, plug="on")
+        await charger.at(start + 3, plug="unavailable")
+    if failure == "restored":
+        charger.hass.states.async_set(
+            charger.entry.options["meter"],
+            "60",
+            {"restored": True, "unit_of_measurement": "Wh"},
+        )
+        await charger.hass.async_block_till_done()
+    if failure in ("off", "unknown"):
+        await charger.at(start + 1, plug=failure)
+    if failure == "late_plug":
+        await charger.at(start + 2, meter=60)
+        await charger.at(start + 5.001, plug="on")
+    elif failure != "off":
+        await charger.at(start + 4, plug="on")
+        if failure != "missing":
+            delay = 5.001 if failure in ("late_meter", "repeated") else 5
+            await charger.at(
+                start + delay, meter={"reset": 0, "drop": 59}.get(failure, 60)
+            )
+    await charger.unplug(start + 10, 70)
+    assert not charger.sessions
+
+
+@pytest.mark.parametrize("charger", [{"session_meter": True}], indirect=True)
+async def test_cable_gap_keeps_increasing_meter_at_deadline(charger):
+    await charger.at(0, power=3600)
+    await charger.at(60, power=3600, meter=60)
+    await charger.at(61, meter="unavailable", plug="unavailable")
+    await charger.at(64, meter=64)
+    await charger.at(66, plug="on")
+    await charger.at(70, meter=70, power=0)
+    report = await charger.finish(75, 70)
+    assert report["coverage"] == "complete"
+    assert report["kwh"] == 0.070
 
 
 async def test_cable_loss_discards_cycle_even_during_brief_outage(charger):
